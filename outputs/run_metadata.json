@@ -1,0 +1,21 @@
+{
+  "downloaded_at_utc": "2026-12-12T18:17:12+00:00",
+  "places": [
+    "Kadıköy, İstanbul, Türkiye",
+    "Üsküdar, İstanbul, Türkiye"
+  ],
+  "buffer_m": 1000,
+  "metric_crs": "EPSG:32635",
+  "packages": {
+    "osmnx": "2.2.0",
+    "networkx": "3.7",
+    "geopandas": "1.2.1",
+    "ortools": "9.15.6755"
+  },
+  "network": {
+    "nodes_before": 13257,
+    "edges_before": 32879,
+    "nodes_after": 13026,
+    "edges_after": 32548
+  }
+}
