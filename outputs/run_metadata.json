@@ -10,6 +10,8 @@
     "osmnx": "2.2.0",
     "networkx": "3.7",
     "geopandas": "1.2.1",
+    "numpy": "2.5.4",
+    "shapely": "2.2.0",
     "ortools": "9.15.6755"
   },
   "network": {
@@ -17,5 +19,16 @@
     "edges_before": 32879,
     "nodes_after": 13026,
     "edges_after": 32548
+  },
+  "points": {
+    "generated_at_utc": "2026-12-13T14:05:48+00:00",
+    "seed": 42,
+    "n_deliveries": 35,
+    "building_pool": 46798,
+    "depot_lat_lon": [
+      41.009137,
+      29.049604
+    ],
+    "snap_threshold_m": 100
   }
 }
