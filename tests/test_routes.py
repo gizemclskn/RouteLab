@@ -1,4 +1,5 @@
 import sys
+from itertools import permutations
 from pathlib import Path
 
 import networkx as nx
@@ -7,7 +8,13 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from routing import best_edge, build_distance_matrix  # noqa: E402
+from routing import (  # noqa: E402
+    best_edge,
+    build_distance_matrix,
+    nearest_neighbor,
+    solve_ortools,
+    tour_cost,
+)
 
 
 def small_graph():
@@ -45,3 +52,27 @@ def test_unreachable_stop_raises():
     G.add_node(4)
     with pytest.raises(ValueError):
         build_distance_matrix(G, [1, 4])
+
+
+def asymmetric_matrix():
+    """1 depo + 5 nokta, sabit tohumla asimetrik maliyetler."""
+    matrix = np.random.default_rng(7).integers(1, 100, size=(6, 6))
+    np.fill_diagonal(matrix, 0)
+    return matrix
+
+
+def assert_complete_tour(tour, n):
+    assert tour[0] == 0 and tour[-1] == 0
+    assert sorted(tour[:-1]) == list(range(n))
+
+
+def test_nearest_neighbor_visits_every_stop_once():
+    assert_complete_tour(nearest_neighbor(asymmetric_matrix()), 6)
+
+
+def test_ortools_finds_optimum_on_small_matrix():
+    matrix = asymmetric_matrix()
+    best = min(tour_cost(matrix, [0, *p, 0]) for p in permutations(range(1, 6)))
+    tour, objective, _ = solve_ortools(matrix, time_limit_s=2)
+    assert_complete_tour(tour, 6)
+    assert tour_cost(matrix, tour) == objective == best
