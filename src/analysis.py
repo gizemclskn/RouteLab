@@ -1,18 +1,40 @@
 """RouteLab - adım 3: rota geometrisi, GeoJSON çıktısı ve mekânsal analizler."""
 
 import json
+import sys
+import time
+from datetime import datetime, timezone
+from importlib.metadata import version
 
 import geopandas as gpd
 import networkx as nx
 import numpy as np
+import pandas as pd
 from shapely.geometry import LineString
 
-from network import SNAP_THRESHOLD_M
-from routing import OUTPUT_DIR, best_edge, load_inputs
+from network import (
+    SNAP_THRESHOLD_M,
+    generate_points,
+    get_building_points,
+    get_study_area,
+    snap_points,
+)
+from routing import (
+    OUTPUT_DIR,
+    TIME_LIMIT_S,
+    best_edge,
+    build_distance_matrix,
+    load_inputs,
+    nearest_neighbor,
+    solve_ortools,
+    to_int_matrix,
+    tour_cost,
+)
 
 CRS_GEO = "EPSG:4326"
 METHODS = ["nearest_neighbor", "ortools"]
 MIN_STRAIGHT_M = 200
+SEEDS = [42, 43, 44, 45, 46]
 
 # Analiz tercihi olan gruplama; OSM'nin resmî sınıflaması değildir
 ROAD_GROUPS = {
@@ -163,5 +185,62 @@ def main():
         print(f"{method} yol türü (km): " + ", ".join(f"{g} {km:.2f}" for g, km in groups.items()))
 
 
+def compare_seeds():
+    """Her tohum için yeni nokta kümesi üretip iki yöntemi karşılaştırır."""
+    G, _ = load_inputs()
+    pool = get_building_points(get_study_area())
+    rows = []
+    for seed in SEEDS:
+        points = snap_points(G, generate_points(pool, seed=seed))
+        matrix = to_int_matrix(build_distance_matrix(G, [int(n) for n in points["node"]]))
+
+        start = time.perf_counter()
+        nn_tour = nearest_neighbor(matrix)
+        nn_time = time.perf_counter() - start
+
+        start = time.perf_counter()
+        or_tour, _, status = solve_ortools(matrix, time_limit_s=TIME_LIMIT_S)
+        or_time = time.perf_counter() - start
+
+        nn_cost, or_cost = tour_cost(matrix, nn_tour), tour_cost(matrix, or_tour)
+        rows.append(
+            {
+                "seed": seed,
+                "nn_km": round(nn_cost / 1000, 3),
+                "ortools_km": round(or_cost / 1000, 3),
+                "diff_pct": round(100 * (nn_cost - or_cost) / nn_cost, 2),
+                "nn_time_s": round(nn_time, 4),
+                "ortools_time_s": round(or_time, 2),
+                "time_limit_s": TIME_LIMIT_S,
+                "ortools_status": status,
+                "stops": len(set(or_tour)) - 1,
+                "returns_to_depot": or_tour[0] == or_tour[-1] == 0,
+                "suspicious_points": int(points["suspicious"].sum()),
+                "shared_node_points": int(points["shared_node"].sum()),
+            }
+        )
+        print(
+            f"tohum {seed}: NN {nn_cost / 1000:.2f} km, OR-Tools {or_cost / 1000:.2f} km, "
+            f"fark %{rows[-1]['diff_pct']:.1f}, şüpheli {rows[-1]['suspicious_points']}"
+        )
+
+    table = pd.DataFrame(rows)
+    table.to_csv(OUTPUT_DIR / "comparison.csv", index=False)
+    diff = table["diff_pct"]
+    summary = {
+        "generated_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "seeds": SEEDS,
+        "packages": {p: version(p) for p in ["osmnx", "networkx", "numpy", "ortools"]},
+        "diff_pct": {"min": diff.min(), "median": diff.median(), "max": diff.max()},
+    }
+    (OUTPUT_DIR / "comparison_summary.json").write_text(
+        json.dumps(summary, indent=2), encoding="utf-8"
+    )
+    print(f"Fark: min %{diff.min():.1f}, medyan %{diff.median():.1f}, maks %{diff.max():.1f}")
+
+
 if __name__ == "__main__":
-    main()
+    if "seeds" in sys.argv[1:]:
+        compare_seeds()
+    else:
+        main()
