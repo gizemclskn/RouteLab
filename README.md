@@ -1,17 +1,93 @@
 # RouteLab
 
-Kadıköy–Üsküdar yol ağında, sentetik teslimat noktaları için tek araçlı kapalı tur rotası.
-En yakın komşu yöntemi ile Google OR-Tools aynı mesafe matrisi üzerinde karşılaştırılır.
+**35 sentetik teslimat noktası, 5 farklı nokta kümesi: OR-Tools rotaları en yakın komşu rotalarından %11,8–23,7 daha kısa (medyan %16,6).**
 
-**Durum:** geliştirme aşamasında. Sonuçlar henüz üretilmedi.
+Kadıköy–Üsküdar yol ağında tek araçlı, kapalı tur rotası. En yakın komşu yöntemi ile Google OR-Tools aynı mesafe matrisi, depo ve durak setiyle karşılaştırılır.
 
-Veri: © OpenStreetMap contributors, ODbL.
+**Harita:** https://gizemclskn.github.io/RouteLab/
+
+## Sonuçlar
+
+| Tohum | En yakın komşu (km) | OR-Tools (km) | Fark |
+| --- | --- | --- | --- |
+| 42 (ana) | 76,93 | 58,69 | %23,7 |
+| 43 | 75,43 | 62,88 | %16,6 |
+| 44 | 63,93 | 56,37 | %11,8 |
+| 45 | 78,69 | 60,49 | %23,1 |
+| 46 | 59,66 | 51,62 | %13,5 |
+
+Haritada ve aşağıdaki analizlerde kullanılan ana tohum (42), beş küme içinde farkın en büyük olduğu kümedir. Tipik değer olarak medyan okunmalıdır.
+
+OR-Tools sonuçları optimum değil, 30 saniyelik süre sınırı içinde bulunan en iyi çözümlerdir.
+
+### Fark nereden geliyor (tohum 42)
+
+En yakın komşu her adımda yalnızca bir sonraki en yakın noktaya baktığı için uzak noktaları sona bırakıyor. Üç uzun ayak (9→6: 9,4 km, 28→35: 7,3 km, 35→depo: 8,5 km) toplam 25,3 km, yani rotanın yaklaşık üçte biri. OR-Tools rotasındaki en uzun ayak 4,6 km.
+
+## Analizler (tohum 42)
+
+- **Yola eşleşme mesafesi:** en az 11,7 m, medyan 31,2 m, en çok 114,5 m. 100 m üstünde 1 nokta var; silinmedi, işaretlendi.
+- **Dolambaç oranı (depodan teslimata yol / kuş uçuşu):** en az 1,03, medyan 1,34, en çok 2,21 (nokta 28).
+- **Yol türüne göre km:**
+
+| Yol grubu | En yakın komşu | OR-Tools |
+| --- | --- | --- |
+| Ana yollar | 26,81 | 23,88 |
+| Bağlantı yolları | 18,01 | 12,46 |
+| Yerel yollar | 32,11 | 22,35 |
+
+Yol grupları bu projeye özgü bir analiz tercihidir, OSM’nin resmî sınıflaması değildir.
+
+## Yöntem
+
+1. İlçe sınırları 1000 m tamponla genişletilip OSM sürüş ağı indirilir, EPSG:32635’e projekte edilir ve en büyük güçlü bağlı bileşen alınır (13.257 → 13.026 düğüm).
+2. İlçe içindeki 46.798 bina arasından sabit tohumla 35 nokta seçilir. Depo, Acıbadem Cad. No:133’teki PTT yerleşkesidir (OSM way/85647851).
+3. Noktalar en yakın ağ düğümüne eşleştirilir.
+4. Yönlü yol mesafesi matrisi Dijkstra ile hesaplanır ve tam sayıya yuvarlanır.
+5. En yakın komşu ve OR-Tools (PATH_CHEAPEST_ARC + GUIDED_LOCAL_SEARCH) aynı matrisi çözer.
+6. Rotalar gerçek yol kenarlarının geometrisiyle çizilir.
+
+## Yapay zekâ kullanımı ve doğrulama
+
+Kod, bir yapay zekâ asistanı (Claude) yardımıyla adım adım yazıldı; her adım gerçek veriyle çalıştırılıp çıktısı kontrol edildi.
+
+Kontroller:
+
+- Otomatik testler: her noktaya tam bir kez uğrama, matris geçerliliği, maliyetin matristen bağımsız hesaplanması, tekrar üretilebilirlik, ağın güçlü bağlılığı.
+- 1 depo + 5 noktalı küçük matriste tüm turlar denenip OR-Tools sonucu gerçek optimumla karşılaştırıldı.
+- Matris maliyeti ile çizilen rota uzunluğu karşılaştırıldı (sapma %0,06 ve altı).
+- Depo düğümünün bağlandığı yollar ayrıca kontrol edildi (Acıbadem Caddesi, Çeçen Sokağı).
+
+Yapay zekânın yanıldığı örnekler:
+
+- Kaydedilen ağdaki düğümde enlem/boylam alanı olduğunu varsayan bir kontrol komutu verdi. Komut `None None` yazdırınca varsayımın yanlış olduğu görüldü.
+- Harita altlığı olarak CartoDB seçti; bu altlık artık API anahtarı istiyor. Deneme çalıştırmasındaki kütüphane uyarısıyla yakalandı ve OpenStreetMap altlığına geçildi.
+
+## Sınırlılıklar
+
+- Teslimat noktaları sentetiktir; gerçek adres veya bina girişi değildir.
+- Depo gerçek bir tesisin konumudur; rotalar PTT’nin operasyonunu temsil etmez.
+- Maliyet yalnızca mesafedir. Trafik, süre, kapasite ve zaman penceresi modellenmez.
+- En yakın düğüme eşleştirme gerçek bina girişini bulmaz.
+- OSM sürüş filtresi erişim kısıtlarını tam yansıtmayabilir. Saha doğrulaması yapılmadı.
+- Sonuçlar bu senaryoya özgüdür ve genellenemez.
+
+## Veri
+
+© OpenStreetMap contributors, ODbL. Yol ağı 12 Aralık 2026’da indirildi. Parametreler ve paket sürümleri `outputs/run_metadata.json` dosyasındadır. OSM sürekli değiştiği için yeniden indirmede sonuçlar farklılaşabilir.
 
 ## Çalıştırma
+
+Windows, Python 3.12:
 
 ```
 py -3.12 -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python src/network.py
+python src/routing.py
+python src/analysis.py
+python src/analysis.py seeds
+python app.py
+python -m pytest -q
 ```
