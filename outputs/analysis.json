@@ -1,0 +1,33 @@
+{
+  "snap_distance": {
+    "min_m": 11.69,
+    "median_m": 31.205,
+    "max_m": 114.46,
+    "above_threshold": 1,
+    "threshold_m": 100
+  },
+  "detour_ratio": {
+    "n": 35,
+    "min": 1.03,
+    "median": 1.34,
+    "max": 2.21,
+    "max_point_id": 28,
+    "excluded_under_200m": []
+  },
+  "road_type_km": {
+    "nearest_neighbor": {
+      "Ana yollar": 26.813,
+      "Bağlantı yolları": 18.007,
+      "Yerel yollar": 32.108,
+      "Servis yolları": 0.0,
+      "Diğer": 0.0
+    },
+    "ortools": {
+      "Ana yollar": 23.884,
+      "Bağlantı yolları": 12.46,
+      "Yerel yollar": 22.347,
+      "Servis yolları": 0.0,
+      "Diğer": 0.0
+    }
+  }
+}
