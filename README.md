@@ -6,6 +6,8 @@ Kadıköy–Üsküdar yol ağında tek araçlı, kapalı tur rotası. En yakın 
 
 **Harita:** https://gizemclskn.github.io/RouteLab/
 
+**ArcGIS Online haritası:** https://www.arcgis.com/apps/mapviewer/index.html?webmap=270c298da4564961a7c6dd94f211ce62
+
 ## Sonuçlar
 
 | Tohum | En yakın komşu (km) | OR-Tools (km) | Fark |
@@ -38,6 +40,18 @@ En yakın komşu her adımda yalnızca bir sonraki en yakın noktaya baktığı 
 
 Yol grupları bu projeye özgü bir analiz tercihidir, OSM’nin resmî sınıflaması değildir.
 
+## Harita incelemesi
+
+Eşleşme mesafesi tablosundaki en uzak kayıtları ve depoyu uydu görüntüsü ve yol ağı verisiyle inceledim. Hiçbir nokta silinmedi; eşik üstündeki nokta işaretlendi.
+
+- **Eşik aşımı:** Tablodaki 36 kayıt (35 teslimat noktası ve depo) içinde yalnızca 34 numaralı nokta 100 m eşiğini aştı (114,46 m).
+- **34 numaralı nokta:** Uydu görüntüsünde nokta bir konut bloğunun içinde ve çevresinde demiryolu, otoyol ya da dere gibi bir engel görünmüyor. Eşleştiği düğüm Melih Cevdet Anday Sokağı ile Mektep Sokağı'nın (residential) kavşağı. Mesafe, noktanın blok ortasında olmasından ve eşleştirmenin yola değil en yakın düğüme yapılmasından kaynaklanıyor olabilir; noktanın en yakın yol kenarına uzaklığı ölçülmedi.
+- **28 numaralı nokta:** 38,69 m ile eşiğin altında, ancak eşleştiği düğüm trunk sınıfı bir yolda (Şile Otoyolu / Altunizade Köprüsü). Uydu görüntüsünde nokta otoyol ve rampa arasındaki dar bir yeşil şeritte. Eşik yalnızca mesafeyi ölçüyor; eşleşilen yolun noktaya erişim için makul olup olmadığını ölçmüyor. Bu nokta dolambaç oranının en yüksek olduğu nokta da (2,21); iki bulgu arasında bir bağ olup olmadığı ayrıca incelenmedi.
+- **Depo:** 70,90 m ile eşiğin altında. Eşleştiği düğüm Acıbadem Caddesi (primary) ile Çeçen Sokağı (secondary) kavşağında. Depoya en yakın yol 54,9 m ile Erdem Sokağı, ancak eşleştirme düğüm bazlı olduğu için 70,9 m uzaktaki Acıbadem düğümü seçildi.
+- **Servis yolları:** Ağda hiç `service` türü yok (OSMnx `drive` filtresinin sonucu olabilir); yol türü analizinde servis yolu km'si bu yüzden yok.
+
+**Sonuç:** Düğüme eşleştirme, eşleşme mesafesini ve bağlanılan yolun sınıfını etkileyebilir. Kenara izdüşüm eşleştirmesi bu projede yapılmadı; bu farkın rota sonucuna etkisi ölçülmedi.
+
 ## Yöntem
 
 1. İlçe sınırları 1000 m tamponla genişletilip OSM sürüş ağı indirilir, EPSG:32635’e projekte edilir ve en büyük güçlü bağlı bileşen alınır (13.257 → 13.026 düğüm).
@@ -57,6 +71,7 @@ Kontroller:
 - 1 depo + 5 noktalı küçük matriste tüm turlar denenip OR-Tools sonucu gerçek optimumla karşılaştırıldı.
 - Matris maliyeti ile çizilen rota uzunluğu karşılaştırıldı (sapma %0,06 ve altı).
 - Depo düğümünün bağlandığı yollar ayrıca kontrol edildi (Acıbadem Caddesi, Çeçen Sokağı).
+- Eşleşme mesafesi en yüksek noktalar (34 ve 28) uydu görüntüsünde ve düğümün bağlandığı yol türleriyle kontrol edildi.
 
 Yapay zekânın yanıldığı örnekler:
 
@@ -68,7 +83,7 @@ Yapay zekânın yanıldığı örnekler:
 - Teslimat noktaları sentetiktir; gerçek adres veya bina girişi değildir.
 - Depo gerçek bir tesisin konumudur; rotalar PTT’nin operasyonunu temsil etmez.
 - Maliyet yalnızca mesafedir. Trafik, süre, kapasite ve zaman penceresi modellenmez.
-- En yakın düğüme eşleştirme gerçek bina girişini bulmaz.
+- En yakın düğüme eşleştirme gerçek bina girişini bulmaz ve noktanın bağlandığı yolun sınıfını etkileyebilir (ör. 28 numaralı nokta trunk sınıfı bir düğüme bağlandı).
 - OSM sürüş filtresi erişim kısıtlarını tam yansıtmayabilir. Saha doğrulaması yapılmadı.
 - Sonuçlar bu senaryoya özgüdür ve genellenemez.
 
