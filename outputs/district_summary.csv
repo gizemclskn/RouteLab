@@ -1,0 +1,4 @@
+district,deliveries,has_depot,snap_median_m,snap_max_m,snap_excess_median_m,above_100m,fast_nodes
+Kadıköy,13,False,39.9,114.5,24.8,1,0
+Üsküdar,22,True,24.6,81.2,14.6,0,1
+İlçe dışı,0,False,,,,0,0

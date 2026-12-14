@@ -98,6 +98,15 @@ En yakın komşu ile OR-Tools arasındaki 18,2 km farkın yaklaşık 15,5 km'si 
 - **Test:** İlçe km'lerinin toplamı çizilen rotanın uzunluğuna eşit olmalıdır; test bunu her iki yöntem için denetler.
 - **Kenar dosyası:** `outputs/route_edges.geojson` rotanın her kenar geçişini yol türü alanlarıyla (`highway`, `road_group`, `name`, `length_m`) içerir. Aynı kenardan iki kez geçilirse iki satırdır. Yol grubuna göre km toplamları yukarıdaki yol türü tablosuyla aynıdır (test ediliyor).
 
+**Noktaların ilçelere dağılımı:** `src/districts.py` noktaları ilçelerle birleştirir (`outputs/district_summary.csv`). 35 teslimat noktasının 13'ü Kadıköy'de, 22'si Üsküdar'da; ilçe dışında nokta yok. Depo Üsküdar'dadır.
+
+| İlçe | Teslimat | Düğüm uzaklığı medyan (m) | Düğüm uzaklığı en çok (m) | 100 m üstü | Hızlı yol düğümü |
+| --- | --- | --- | --- | --- | --- |
+| Kadıköy | 13 | 39,9 | 114,5 | 1 (nokta 34) | 0 |
+| Üsküdar | 22 | 24,6 | 81,2 | 0 | 1 (nokta 28) |
+
+Kadıköy'de eşleşme mesafesi medyanı daha yüksek, ancak ilçe başına 13 ve 22 nokta ile tek bir nokta kümesi (tohum 42) söz konusu; bu fark genellenmemeli. Depo istatistiklere dahil değildir.
+
 ## Yöntem
 
 1. İlçe sınırları 1000 m tamponla genişletilip OSM sürüş ağı indirilir, EPSG:32635’e projekte edilir ve en büyük güçlü bağlı bileşen alınır (13.257 → 13.026 düğüm).
