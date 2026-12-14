@@ -122,3 +122,11 @@ python src/analysis.py seeds
 python app.py
 python -m pytest -q
 ```
+
+İnceleme betikleri (repo kökünden):
+
+```
+python scripts/check_point.py 34   # bir noktanın bağlandığı düğüm ve yollar
+python scripts/check_depot.py      # depoya yakın yollar ve yol türü dağılımı
+python src/find_depot.py           # çalışma alanındaki OSM postane kayıtları
+```
