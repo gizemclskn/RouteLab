@@ -6,7 +6,7 @@
 
 Kadıköy–Üsküdar yol ağında tek araçlı, kapalı tur rotası. En yakın komşu yöntemi ile Google OR-Tools aynı mesafe matrisi, depo ve durak setiyle karşılaştırılır.
 
-**Harita:** https://gizemclskn.github.io/RouteLab/
+**Etkileşimli sayfa:** https://gizemclskn.github.io/RouteLab/ (iki rotayı aç/kapat, sentetik ve eczane duraklarını seç, rotayı durak durak oynat)
 
 **ArcGIS Online haritası:** https://www.arcgis.com/apps/mapviewer/index.html?webmap=270c298da4564961a7c6dd94f211ce62
 
@@ -199,6 +199,7 @@ python src/edges_export.py
 python src/pharmacies.py
 python src/pharmacy_route.py
 python app.py
+python src/web_data.py
 python -m pytest -q
 ```
 

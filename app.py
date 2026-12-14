@@ -1,4 +1,7 @@
-"""RouteLab - statik Folium haritası (index.html ve outputs/map.html)."""
+"""RouteLab - statik Folium haritası (outputs/map.html).
+
+Yayındaki etkileşimli sayfa index.html'dir; bu betik onun üzerine yazmaz.
+"""
 
 import json
 from pathlib import Path
@@ -70,9 +73,9 @@ def build_map(output_dir=OUTPUT_DIR):
 
 def main():
     fmap = build_map()
-    for path in (OUTPUT_DIR / "map.html", ROOT / "index.html"):
-        fmap.save(path)
-        print(f"Harita kaydedildi: {path}")
+    path = OUTPUT_DIR / "map.html"
+    fmap.save(path)
+    print(f"Harita kaydedildi: {path}")
 
 
 if __name__ == "__main__":
