@@ -6,6 +6,12 @@
 
 Kadıköy–Üsküdar yol ağında tek araçlı, kapalı tur rotası. En yakın komşu yöntemi ile Google OR-Tools aynı mesafe matrisi, depo ve durak setiyle karşılaştırılır.
 
+[![RouteLab rota simülasyonu](assets/simulasyon.gif)](https://gizemclskn.github.io/RouteLab/)
+
+| Rotalar | Analiz |
+| --- | --- |
+| ![En yakın komşu ve OR-Tools rotaları](assets/harita.png) | ![Analiz sekmesi](assets/analiz.png) |
+
 **Etkileşimli sayfa:** https://gizemclskn.github.io/RouteLab/ (3B harita, iki rotanın aynı sabit hızla ilerleyen simülasyonu, durak durak ilerleme, en uzun ayaklar, analiz ve veri kalitesi sekmeleri; canlı konum veya trafik verisi içermez)
 
 **ArcGIS Online haritası:** https://www.arcgis.com/apps/mapviewer/index.html?webmap=270c298da4564961a7c6dd94f211ce62
