@@ -1,6 +1,6 @@
 # RouteLab
 
-**35 sentetik teslimat noktası, 5 farklı nokta kümesi: OR-Tools rotaları en yakın komşu rotalarından %11,8–23,7 daha kısa (medyan %16,6).**
+**35 sentetik teslimat noktası, 20 farklı nokta kümesi: OR-Tools rotaları en yakın komşu rotalarından %8,3–27,1 daha kısa (medyan %17,0).**
 
 Kadıköy–Üsküdar yol ağında tek araçlı, kapalı tur rotası. En yakın komşu yöntemi ile Google OR-Tools aynı mesafe matrisi, depo ve durak setiyle karşılaştırılır.
 
@@ -18,9 +18,9 @@ Kadıköy–Üsküdar yol ağında tek araçlı, kapalı tur rotası. En yakın 
 | 45 | 78,69 | 60,49 | %23,1 |
 | 46 | 59,66 | 51,62 | %13,5 |
 
-Haritada ve aşağıdaki analizlerde kullanılan ana tohum (42), beş küme içinde farkın en büyük olduğu kümedir. Tipik değer olarak medyan okunmalıdır.
+Bu tablo ilk beş kümeyi gösterir; 20 kümelik duyarlılık analizi aşağıdadır. Haritada ve analizlerde kullanılan ana tohum (42), 20 küme içinde farkın en büyük üçüncü değerine (%23,7) sahiptir. Tipik değer olarak medyan (%17,0) okunmalıdır.
 
-OR-Tools sonuçları optimum değil, 30 saniyelik süre sınırı içinde bulunan en iyi çözümlerdir.
+OR-Tools sonuçları optimum değil, 30 saniyelik süre sınırı içinde bulunan en iyi çözümlerdir. Süre sınırının etkisi ayrıca denendi (bkz. Duyarlılık analizi).
 
 ### Fark nereden geliyor (tohum 42)
 
@@ -66,6 +66,22 @@ Eşleşme mesafesi tablosundaki en uzak kayıtları ve depoyu uydu görüntüsü
 - **En büyük fazla kayma:** 34 (90,2 m), 24 (54,6 m), 8 (42,5 m), 4 (41,6 m), 7 (41,2 m). İlk sekizin altısı `residential` bir düğüme bağlı; eşleştirme farkı tek tük aykırı değerlerden değil, sokak ortasındaki binaların kavşak düğümlerine bağlanmasından kaynaklanıyor. 24 numaralı noktanın düğümü `primary;tertiary` bir kavşakta (81,2 m).
 - **Depo:** Kenar uzaklığı 54,9 m; harita incelemesindeki Erdem Sokağı ölçümüyle aynı.
 - **Rotaya etkisi (kaba kıyas):** 35 teslimat noktasının düğüm uzaklıklarının toplamı 1,25 km, fazla kaymaların toplamı 0,77 km. Bu, OR-Tools rotasının (58,69 km) yaklaşık %2,1'i. En yakın komşu ile OR-Tools arasındaki fark ise 18,23 km. Gidiş-dönüş için bu toplam ikiye katlansa bile (2,5 km) fark kat kat büyük kalıyor. Bu yalnızca bir büyüklük kıyasıdır: tek yönlü sokaklar nedeniyle farklı düğüm seçimi mesafeyi daha fazla değiştirebilir ve kenara izdüşüm eşleştirmesi denenmediği için bu doğrudan ölçülmedi.
+
+## Duyarlılık analizi
+
+`src/sensitivity.py` iki şeyi sınar; sonuçlar `outputs/sensitivity.csv` dosyasındadır.
+
+**OR-Tools süre sınırı (tohum 42, aynı nokta kümesi):** 10, 30 ve 120 sn sürelerinin üçünde de OR-Tools aynı sonucu verdi: 58,69 km (en yakın komşuya göre %23,7 kısa). Bu, çözümün 10 saniyede değişmez hale geldiğini gösterir; optimum olduğunu göstermez. Bu yüzden "optimum" iddiası yapılmıyor.
+
+**Nokta kümesi (20 tohum, 42–61, süre sınırı 30 sn):** OR-Tools rotası 20 kümenin hepsinde en yakın komşu rotasından kısa çıktı.
+
+| | Fark (%) |
+| --- | --- |
+| En az | 8,3 (tohum 48) |
+| Medyan | 17,0 |
+| En çok | 27,1 (tohum 49) |
+
+İlk beş kümeyle verilen aralık (%11,8–23,7) farkın değişkenliğini olduğundan dar gösteriyordu; 20 kümede aralık %8,3–27,1'e genişledi. Yöntemler arasındaki fark noktaların dağılımına belirgin biçimde bağlı; tek bir kümenin sonucu genellenmemeli. Kümeler aynı bina havuzundan ve aynı bölgeden seçildiği için bu sonuç da Kadıköy–Üsküdar senaryosuyla sınırlıdır.
 
 ## Yöntem
 
@@ -119,6 +135,7 @@ python src/quality.py
 python src/routing.py
 python src/analysis.py
 python src/analysis.py seeds
+python src/sensitivity.py
 python app.py
 python -m pytest -q
 ```
