@@ -83,6 +83,21 @@ Eşleşme mesafesi tablosundaki en uzak kayıtları ve depoyu uydu görüntüsü
 
 İlk beş kümeyle verilen aralık (%11,8–23,7) farkın değişkenliğini olduğundan dar gösteriyordu; 20 kümede aralık %8,3–27,1'e genişledi. Yöntemler arasındaki fark noktaların dağılımına belirgin biçimde bağlı; tek bir kümenin sonucu genellenmemeli. Kümeler aynı bina havuzundan ve aynı bölgeden seçildiği için bu sonuç da Kadıköy–Üsküdar senaryosuyla sınırlıdır.
 
+## İlçe bazlı analiz (tohum 42)
+
+`src/overlay.py`, rotanın her kenarını Kadıköy ve Üsküdar poligonlarıyla kesiştirir (`outputs/route_by_district.csv`). Ağ ilçe sınırlarının 1 km dışına kadar indirildiği için ilçelerin dışında kalan kısım ayrı bir satırdır.
+
+| Yöntem | Kadıköy (km) | Üsküdar (km) | İlçe dışı (km) | Toplam (km) |
+| --- | --- | --- | --- | --- |
+| En yakın komşu | 25,50 (%33,1) | 49,67 (%64,5) | 1,80 (%2,3) | 76,96 |
+| OR-Tools | 23,85 (%40,6) | 34,20 (%58,2) | 0,68 (%1,2) | 58,73 |
+
+En yakın komşu ile OR-Tools arasındaki 18,2 km farkın yaklaşık 15,5 km'si Üsküdar'da, 1,7 km'si Kadıköy'de, 1,1 km'si ilçe dışında oluşuyor. Yani fark büyük ölçüde Üsküdar tarafında: en yakın komşunun sona bıraktığı uzak noktalar orada.
+
+- **Sınır kuralı:** İlçe sınırı boyunca uzanan bir yol iki poligonun da sınırına değer. Bu parçalar yalnızca bir ilçeye yazılır (sıra: Kadıköy, sonra Üsküdar), aksi halde iki kez sayılırdı. İlk denemede bu hata vardı: ilçe toplamı rota uzunluğundan %0,9'a kadar fazla çıktı ve testle yakalandı. Sınır yollarının Kadıköy'e yazılması bir kuraldır, ölçüm değildir; OR-Tools rotasında bu kısım yaklaşık 0,5 km'dir.
+- **Test:** İlçe km'lerinin toplamı çizilen rotanın uzunluğuna eşit olmalıdır; test bunu her iki yöntem için denetler.
+- **Kenar dosyası:** `outputs/route_edges.geojson` rotanın her kenar geçişini yol türü alanlarıyla (`highway`, `road_group`, `name`, `length_m`) içerir. Aynı kenardan iki kez geçilirse iki satırdır. Yol grubuna göre km toplamları yukarıdaki yol türü tablosuyla aynıdır (test ediliyor).
+
 ## Yöntem
 
 1. İlçe sınırları 1000 m tamponla genişletilip OSM sürüş ağı indirilir, EPSG:32635’e projekte edilir ve en büyük güçlü bağlı bileşen alınır (13.257 → 13.026 düğüm).
@@ -136,6 +151,8 @@ python src/routing.py
 python src/analysis.py
 python src/analysis.py seeds
 python src/sensitivity.py
+python src/overlay.py
+python src/edges_export.py
 python app.py
 python -m pytest -q
 ```
