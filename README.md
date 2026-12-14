@@ -1,5 +1,7 @@
 # RouteLab
 
+[![testler](https://github.com/gizemclskn/RouteLab/actions/workflows/tests.yml/badge.svg)](https://github.com/gizemclskn/RouteLab/actions/workflows/tests.yml)
+
 **35 sentetik teslimat noktası, 20 farklı nokta kümesi: OR-Tools rotaları en yakın komşu rotalarından %8,3–27,1 daha kısa (medyan %17,0).**
 
 Kadıköy–Üsküdar yol ağında tek araçlı, kapalı tur rotası. En yakın komşu yöntemi ile Google OR-Tools aynı mesafe matrisi, depo ve durak setiyle karşılaştırılır.
@@ -65,7 +67,7 @@ Eşleşme mesafesi tablosundaki en uzak kayıtları ve depoyu uydu görüntüsü
 - **Hızlı yol düğümü:** 36 kayıttan yalnızca 1'i, 28 numaralı nokta (`primary;trunk`, fazla kayma 31,1 m). Bu, harita incelemesindeki bulguyla örtüşüyor.
 - **En büyük fazla kayma:** 34 (90,2 m), 24 (54,6 m), 8 (42,5 m), 4 (41,6 m), 7 (41,2 m). İlk sekizin altısı `residential` bir düğüme bağlı; eşleştirme farkı tek tük aykırı değerlerden değil, sokak ortasındaki binaların kavşak düğümlerine bağlanmasından kaynaklanıyor. 24 numaralı noktanın düğümü `primary;tertiary` bir kavşakta (81,2 m).
 - **Depo:** Kenar uzaklığı 54,9 m; harita incelemesindeki Erdem Sokağı ölçümüyle aynı.
-- **Rotaya etkisi (kaba kıyas):** 35 teslimat noktasının düğüm uzaklıklarının toplamı 1,25 km, fazla kaymaların toplamı 0,77 km. Bu, OR-Tools rotasının (58,69 km) yaklaşık %2,1'i. En yakın komşu ile OR-Tools arasındaki fark ise 18,23 km. Gidiş-dönüş için bu toplam ikiye katlansa bile (2,5 km) fark kat kat büyük kalıyor. Bu yalnızca bir büyüklük kıyasıdır: tek yönlü sokaklar nedeniyle farklı düğüm seçimi mesafeyi daha fazla değiştirebilir ve kenara izdüşüm eşleştirmesi denenmediği için bu doğrudan ölçülmedi.
+- **Rotaya etkisi (kaba kıyas):** 35 teslimat noktasının düğüm uzaklıklarının toplamı 1,25 km; bu, OR-Tools rotasının (58,69 km) yaklaşık %2,1'i. Fazla kaymaların toplamı ise 0,77 km (yaklaşık %1,3). En yakın komşu ile OR-Tools arasındaki fark ise 18,23 km. Gidiş-dönüş için 1,25 km ikiye katlansa bile (2,5 km) fark kat kat büyük kalıyor. Bu yalnızca bir büyüklük kıyasıdır: tek yönlü sokaklar nedeniyle farklı düğüm seçimi mesafeyi daha fazla değiştirebilir ve kenara izdüşüm eşleştirmesi denenmediği için bu doğrudan ölçülmedi.
 
 ## Duyarlılık analizi
 
@@ -132,6 +134,7 @@ Yapay zekânın yanıldığı örnekler:
 
 - Kaydedilen ağdaki düğümde enlem/boylam alanı olduğunu varsayan bir kontrol komutu verdi. Komut `None None` yazdırınca varsayımın yanlış olduğu görüldü.
 - Harita altlığı olarak CartoDB seçti; bu altlık artık API anahtarı istiyor. Deneme çalıştırmasındaki kütüphane uyarısıyla yakalandı ve OpenStreetMap altlığına geçildi.
+- İlçe bazlı rota km'sini hesaplayan ilk kod, sınır boyunca uzanan yolları iki ilçeye birden yazdı; ilçe toplamı rota uzunluğundan %0,9'a kadar fazla çıktı. Toplam testiyle yakalandı ve her parça tek ilçeye yazılacak şekilde düzeltildi.
 
 ## Sınırlılıklar
 
@@ -161,6 +164,7 @@ python src/analysis.py
 python src/analysis.py seeds
 python src/sensitivity.py
 python src/overlay.py
+python src/districts.py
 python src/edges_export.py
 python app.py
 python -m pytest -q
