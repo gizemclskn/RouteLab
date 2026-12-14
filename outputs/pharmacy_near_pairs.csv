@@ -1,0 +1,21 @@
+osm_id_a,name_a,osm_id_b,name_b,distance_m,status
+node/14160260701,Sena Eczanesi,node/4844369225,Kuyubaşı Yaşam Eczanesi,1.4,doğrulanmadı
+node/14167395301,Sena Eczanesi,node/1920284187,Ünlü Eczanesi,2.6,doğrulanmadı
+node/14156281401,Akalın Eczanesi,node/5192851925,Gülnur Eczanesi,3.0,doğrulanmadı
+node/14286743001,Canan Eczanesi,node/14289666701,Pak Eczanesi,5.7,doğrulanmadı
+node/4844358428,Filiz Eczanesi,node/4844369027,Emre Eczanesi,6.1,doğrulanmadı
+node/12690535030,Cankız Eczanesi,node/13680600048,Gizem Eczanesi,6.3,doğrulanmadı
+node/14286812101,Çağlar Eczanesi,node/3793744969,Rüya Eczanesi,6.3,doğrulanmadı
+node/4959663525,Ayazma Eczanesi,node/4959671225,Erçin Bengisu Eczanesi,6.8,doğrulanmadı
+node/14286838601,Hızırbey Eczanesi,node/14286839401,Çalış Eczanesi,6.9,doğrulanmadı
+node/12864725994,Sinope Eczanesi,node/4844371922,Ömer Eczanesi,7.1,doğrulanmadı
+node/13947584318,İlke Eczanesi,node/13947584319,İstanbul Eczanesi,7.6,doğrulanmadı
+node/13970283353,Aktaş Eczanesi,node/5263428034,Şehir Eczanesi,7.8,doğrulanmadı
+node/14286550001,Bahar Eczanesi,node/14286838602,Sefa Eczanesi,7.8,doğrulanmadı
+node/12115554364,Hekimoğlu Eczanesi,node/4834795722,Şelale Eczanesi,7.9,doğrulanmadı
+node/14289384001,Pelikan Eczanesi,node/6747078662,Simran Eczanesi,8.2,doğrulanmadı
+node/14144096801,Birlik Eczanesi,node/1920284187,Ünlü Eczanesi,8.5,doğrulanmadı
+node/4844371922,Ömer Eczanesi,node/5217393731,Yavuz Eczanesi,8.5,doğrulanmadı
+node/14144096801,Birlik Eczanesi,node/14167395301,Sena Eczanesi,9.4,doğrulanmadı
+node/11221811686,Oksijen Eczanesi,node/5246893424,Aktürk Eczanesi,9.7,doğrulanmadı
+node/14212378501,Hürriyet Eczanesi,node/4831459052,Gülhane Eczanesi,10.0,doğrulanmadı

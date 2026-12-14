@@ -10,7 +10,7 @@ from shapely.geometry import Point, box
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from pharmacies import mark_duplicates, normalize_name, run_sql, to_points  # noqa: E402
+from pharmacies import mark_duplicates, near_pairs, normalize_name, run_sql, to_points  # noqa: E402
 
 
 def make_raw():
@@ -50,3 +50,12 @@ def test_sql_counts_add_up():
     assert steps["1_ham_kayit"] == 6
     assert steps["1_ham_kayit"] - steps["2_ilce_disi"] - steps["3_tekrar_kayit"] == steps["4_temiz_kayit"]
     assert results["district_summary"]["pharmacies"].sum() == len(results["clean_ids"])
+
+
+def test_near_pairs_lists_without_removing():
+    points = to_points(make_raw())
+    before = len(points)
+    pairs = near_pairs(points)
+    assert len(points) == before
+    assert (pairs["distance_m"] <= 10).all()
+    assert {"node/3", "node/5"} <= set(pairs["osm_id_a"]) | set(pairs["osm_id_b"])

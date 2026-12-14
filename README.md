@@ -109,6 +109,35 @@ En yakın komşu ile OR-Tools arasındaki 18,2 km farkın yaklaşık 15,5 km'si 
 
 Kadıköy'de eşleşme mesafesi medyanı daha yüksek, ancak ilçe başına 13 ve 22 nokta ile tek bir nokta kümesi (tohum 42) söz konusu; bu fark genellenmemeli. Depo istatistiklere dahil değildir.
 
+## Eczane senaryosu (gerçek veri)
+
+Sentetik noktaların yerine OpenStreetMap'teki gerçek eczane konumları kullanıldı. Depo, yol ağı, nokta sayısı (35), tohumlar (42–46), süre sınırı (30 sn) ve iki yöntem aynıdır. Veri 14 Aralık 2026'da indirildi.
+
+**Temizlik** (`src/pharmacies.py`, sorgular `sql/pharmacy_report.sql`, SQLite):
+
+| Adım | Kayıt |
+| --- | --- |
+| Ham OSM kaydı | 830 |
+| İlçe dışı (1 km tampondan gelen), çıkarıldı | 146 |
+| Tekrar kayıt, çıkarıldı | 1 |
+| Temiz kayıt | 683 |
+
+Temiz kayıtların 489'u Kadıköy'de, 194'ü Üsküdar'da; 4'ünün adı yok. Bunlar OSM kayıt sayılarıdır, resmî eczane sayısı değildir. Tekrar kuralı: aynı ad 50 m içinde, ya da biri adsız iki kayıt 10 m içinde.
+
+**Doğrulanmayan kayıtlar:** Temizlikten sonra 10 m içinde kalan 20 kayıt çifti var (`outputs/pharmacy_near_pairs.csv`). Yan yana eczaneler, eski kayıtlar ya da hatalı konumlar olabilir; bu veriden ayırt edilemediği için silinmedi.
+
+**Rota sonuçları** (`src/pharmacy_route.py`):
+
+| Tohum | En yakın komşu (km) | OR-Tools (km) | Fark |
+| --- | --- | --- | --- |
+| 42 | 68,50 | 54,60 | %20,3 |
+| 43 | 63,05 | 50,28 | %20,3 |
+| 44 | 52,53 | 45,91 | %12,6 |
+| 45 | 65,89 | 54,46 | %17,3 |
+| 46 | 67,30 | 50,34 | %25,2 |
+
+Eczane kümelerinde fark %12,6–25,2 (medyan %20,3); aynı beş tohumla sentetik kümelerde %11,8–23,7 (medyan %16,6). Aralıklar büyük ölçüde örtüşüyor ve beş küme, iki veri türü arasında bir fark olduğunu söylemeye yetmez. OR-Tools rotası iki senaryoda da beş kümenin hepsinde daha kısa. Tohum 42'de 100 m eşiğini aşan ya da düğüm paylaşan kayıt yok.
+
 ## Yöntem
 
 1. İlçe sınırları 1000 m tamponla genişletilip OSM sürüş ağı indirilir, EPSG:32635’e projekte edilir ve en büyük güçlü bağlı bileşen alınır (13.257 → 13.026 düğüm).
@@ -138,7 +167,8 @@ Yapay zekânın yanıldığı örnekler:
 
 ## Sınırlılıklar
 
-- Teslimat noktaları sentetiktir; gerçek adres veya bina girişi değildir.
+- Ana senaryodaki teslimat noktaları sentetiktir; gerçek adres veya bina girişi değildir.
+- Eczane senaryosundaki konumlar OSM kayıtlarıdır; güncellikleri doğrulanmadı ve gerçek bir dağıtım listesi değildir.
 - Depo gerçek bir tesisin konumudur; rotalar PTT’nin operasyonunu temsil etmez.
 - Maliyet yalnızca mesafedir. Trafik, süre, kapasite ve zaman penceresi modellenmez.
 - En yakın düğüme eşleştirme gerçek bina girişini bulmaz ve noktanın bağlandığı yolun sınıfını etkileyebilir (ör. 28 numaralı nokta trunk sınıfı bir düğüme bağlandı).
@@ -166,6 +196,8 @@ python src/sensitivity.py
 python src/overlay.py
 python src/districts.py
 python src/edges_export.py
+python src/pharmacies.py
+python src/pharmacy_route.py
 python app.py
 python -m pytest -q
 ```

@@ -18,6 +18,7 @@ SQL_PATH = ROOT / "sql" / "pharmacy_report.sql"
 RAW_PATH = OUTPUT_DIR / "pharmacies_raw.geojson"
 SAME_NAME_M = 50   # aynı adlı iki kayıt bu mesafedeyse tekrar sayılır
 UNNAMED_M = 10     # biri adsız iki kayıt bu mesafedeyse tekrar sayılır
+NEAR_M = 10        # bu kadar yakın temiz kayıtlar listelenir (silinmez)
 
 
 def download_raw():
@@ -80,6 +81,32 @@ def mark_duplicates(points):
     return result
 
 
+def near_pairs(points, max_m=NEAR_M):
+    """Temizlikten sonra birbirine çok yakın kalan kayıt çiftleri.
+
+    Yan yana dükkân, ad değişikliği ya da hatalı konum olabilir; bu veriden
+    ayırt edilemediği için kayıtlar silinmez, yalnızca listelenir.
+    """
+    ordered = points.sort_values("osm_id")
+    rows = []
+    for position, first in enumerate(ordered.itertuples()):
+        for second in ordered.iloc[position + 1:].itertuples():
+            distance = first.geometry.distance(second.geometry)
+            if distance <= max_m:
+                rows.append(
+                    {
+                        "osm_id_a": first.osm_id,
+                        "name_a": first.name,
+                        "osm_id_b": second.osm_id,
+                        "name_b": second.name,
+                        "distance_m": round(float(distance), 1),
+                        "status": "doğrulanmadı",
+                    }
+                )
+    columns = ["osm_id_a", "name_a", "osm_id_b", "name_b", "distance_m", "status"]
+    return pd.DataFrame(rows, columns=columns).sort_values("distance_m", ignore_index=True)
+
+
 def load_queries(path=SQL_PATH):
     blocks = re.split(r"^-- name:\s*", path.read_text(encoding="utf-8"), flags=re.M)[1:]
     return {block.split("\n", 1)[0].strip(): block.split("\n", 1)[1] for block in blocks}
@@ -116,8 +143,12 @@ def main():
     results["quality_steps"].to_csv(OUTPUT_DIR / "pharmacy_quality.csv", index=False)
     results["district_summary"].to_csv(OUTPUT_DIR / "pharmacy_district_summary.csv", index=False)
 
+    pairs = near_pairs(clean)
+    pairs.to_csv(OUTPUT_DIR / "pharmacy_near_pairs.csv", index=False)
+
     print(results["quality_steps"].to_string(index=False))
     print(results["district_summary"].to_string(index=False))
+    print(f"{NEAR_M} m içinde kalan çift (silinmedi): {len(pairs)}")
 
 
 if __name__ == "__main__":
