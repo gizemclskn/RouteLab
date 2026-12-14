@@ -1,0 +1,7 @@
+method,district,km,pct_of_route
+nearest_neighbor,Kadıköy,25.495,33.1
+nearest_neighbor,Üsküdar,49.67,64.5
+nearest_neighbor,İlçe dışı,1.8,2.3
+ortools,Kadıköy,23.845,40.6
+ortools,Üsküdar,34.2,58.2
+ortools,İlçe dışı,0.682,1.2
