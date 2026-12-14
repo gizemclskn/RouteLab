@@ -6,9 +6,29 @@
 
 Kadıköy–Üsküdar yol ağında tek araçlı, kapalı tur rotası. En yakın komşu yöntemi ile Google OR-Tools aynı mesafe matrisi, depo ve durak setiyle karşılaştırılır.
 
-**Etkileşimli sayfa:** https://gizemclskn.github.io/RouteLab/ (iki rotayı aç/kapat, sentetik ve eczane duraklarını seç, rotayı durak durak oynat)
+**Etkileşimli sayfa:** https://gizemclskn.github.io/RouteLab/ (özet göstergeler, iki rotayı aç/kapat, rotayı durak durak oynat, en uzun ayaklar, analiz ve veri kalitesi sekmeleri)
 
 **ArcGIS Online haritası:** https://www.arcgis.com/apps/mapviewer/index.html?webmap=270c298da4564961a7c6dd94f211ce62
+
+![Etkileşimli sayfa](images/arayuz.png)
+
+![ArcGIS Online haritası](images/arcgis.png)
+
+## Üç ana bulgu
+
+1. **OR-Tools denenen her nokta kümesinde daha kısa rota buldu.** 20 sentetik kümede fark %8,3–27,1, medyan %17,0.
+2. **Ana senaryoda fark çoğunlukla Üsküdar'da oluşuyor.** 18,2 km farkın yaklaşık 15,5 km'si (tohum 42).
+3. **OSM eczane konumlarıyla da OR-Tools daha kısa.** 5 kümede fark %12,6–25,2, medyan %20,3.
+
+## Veri akışı
+
+```mermaid
+flowchart LR
+  A[OSM yol ağı ve binalar] --> B[Noktaları düğüme eşleştirme]
+  E[OSM eczaneleri] --> F[Temizlik ve SQL] --> B
+  B --> C[Mesafe matrisi] --> D[En yakın komşu / OR-Tools]
+  D --> G[Analizler] --> H[Web sayfası ve ArcGIS]
+```
 
 ## Sonuçlar
 
