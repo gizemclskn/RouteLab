@@ -14,7 +14,13 @@ Kadıköy–Üsküdar yol ağında tek araçlı, kapalı tur rotası. En yakın 
 
 **Etkileşimli sayfa:** https://gizemclskn.github.io/RouteLab/ (3B harita, iki rotanın aynı sabit hızla ilerleyen simülasyonu, durak durak ilerleme, en uzun ayaklar, analiz ve veri kalitesi sekmeleri; canlı konum veya trafik verisi içermez)
 
-**ArcGIS Online haritası:** https://www.arcgis.com/apps/mapviewer/index.html?webmap=270c298da4564961a7c6dd94f211ce62
+**ArcGIS Online haritası:** [https://arcg.is/1GPOaW2](https://arcg.is/1GPOaW2)
+
+## QGIS haritası
+
+![QGIS ile hazırlanan RouteLab rota haritası](images/routelab_qgis_harita.png)
+
+[PDF sürümü](images/routelab_qgis_harita.pdf)
 
 ## Üç ana bulgu
 
