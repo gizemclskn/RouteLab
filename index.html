@@ -4,138 +4,236 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RouteLab – Kadıköy–Üsküdar rota analizi</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;700&display=swap">
-<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
 <style>
-  :root { --ink:#12303f; --muted:#5b707b; --line:#d5e0e4; --bg:#edf3f4; --nn:#c2571a; --or:#1565a8; }
+  :root { --bg:#0a0f1a; --panel:rgba(14,21,35,.86); --ink:#e8eef8; --muted:#8fa0bb; --line:rgba(148,170,210,.18); --nn:#ff9f43; --or:#2ee6c5; }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html, body { height: 100%; margin: 0; }
-  body { display: flex; flex-direction: column; font: 15px/1.45 Barlow, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); font-variant-numeric: tabular-nums; }
-  header { display: flex; flex-wrap: wrap; gap: 12px 32px; align-items: center; padding: 10px 20px; background: var(--ink); color: #fff; }
-  h1 { margin: 0; font-size: 22px; } header p { margin: 0; flex: 1; opacity: .75; }
-  select, button { font: inherit; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
-  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--line); border-bottom: 1px solid var(--line); }
-  .kpis div { background: #fff; padding: 10px 20px; color: var(--muted); }
-  .kpis strong { display: block; font-size: 28px; line-height: 1.2; color: var(--ink); }
-  main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 420px; }
-  .mapbox { display: flex; flex-direction: column; min-height: 0; }
-  #map { flex: 1; min-height: 0; }
-  .player { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 16px; background: #fff; }
-  .player input { flex: 1; min-width: 120px; accent-color: var(--ink); }
-  #status { width: 100%; color: var(--muted); }
-  aside { overflow-y: auto; background: #fff; border-left: 1px solid var(--line); }
-  nav { display: flex; position: sticky; top: 0; background: #fff; border-bottom: 1px solid var(--line); }
-  nav button { flex: 1; border: 0; border-radius: 0; border-bottom: 3px solid transparent; }
-  nav button[aria-selected=true] { border-bottom-color: var(--ink); font-weight: 700; }
-  section { padding: 4px 20px 20px; }
-  h2 { font-size: 16px; margin: 20px 0 8px; }
-  .bar { display: grid; grid-template-columns: 120px 1fr 70px; gap: 8px; align-items: center; margin: 4px 0; }
-  .bar i { display: block; height: 12px; border-radius: 2px; }
+  body { background: var(--bg); color: var(--ink); font: 14px/1.45 Inter, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; overflow: hidden; }
+  #map { position: absolute; inset: 0; }
+  .card { position: absolute; z-index: 2; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; backdrop-filter: blur(14px); box-shadow: 0 12px 40px rgba(0,0,0,.35); }
+  header { top: 16px; left: 16px; width: 364px; padding: 14px 16px; }
+  h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
+  header p { margin: 2px 0 10px; color: var(--muted); font-size: 13px; }
+  select, button { font: inherit; color: var(--ink); background: rgba(148,170,210,.12); border: 1px solid var(--line); border-radius: 10px; padding: 7px 12px; cursor: pointer; }
+  option { color: #111; }
+  button[aria-pressed=true] { border-color: var(--or); color: var(--or); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  header .row { flex-wrap: nowrap; } header select { flex: 1; min-width: 0; } header button { white-space: nowrap; }
+  .live { top: 172px; left: 16px; width: 364px; padding: 6px 16px 12px; }
+  .courier { padding: 10px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .courier label { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+  .courier strong { display: block; font-size: 30px; letter-spacing: -.03em; line-height: 1.25; }
+  .courier small { color: var(--muted); }
+  .track { height: 5px; border-radius: 9px; background: var(--line); margin-top: 6px; overflow: hidden; }
+  .track i { display: block; height: 100%; width: 0; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; }
+  .summary { padding-top: 10px; color: var(--muted); }
+  .summary b { color: var(--or); font-size: 18px; }
+  aside { top: 16px; right: 16px; bottom: 116px; width: 360px; overflow-y: auto; }
+  nav { display: flex; position: sticky; top: 0; background: #0e1523; border-bottom: 1px solid var(--line); border-radius: 16px 16px 0 0; }
+  nav button { flex: 1; border: 0; border-radius: 0; background: none; border-bottom: 2px solid transparent; color: var(--muted); }
+  nav button[aria-selected=true] { border-bottom-color: var(--or); color: var(--ink); font-weight: 700; }
+  section { padding: 2px 16px 16px; }
+  h2 { font-size: 14px; margin: 18px 0 8px; }
+  .bar { display: grid; grid-template-columns: 110px 1fr 66px; gap: 8px; align-items: center; margin: 4px 0; }
+  .bar i { display: block; height: 8px; border-radius: 9px; }
   .bar b { text-align: right; font-weight: 500; }
   table { width: 100%; border-collapse: collapse; }
-  th, td { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: right; }
+  th, td { padding: 7px 4px; border-bottom: 1px solid var(--line); text-align: right; }
   th:first-child, td:first-child { text-align: left; }
-  tbody.click tr { cursor: pointer; } tbody.click tr:hover { background: var(--bg); }
-  .note { color: var(--muted); font-size: 13px; }
-  .key { display: inline-block; width: 18px; height: 4px; vertical-align: middle; margin-right: 4px; }
-  @media (max-width: 860px) {
-    html, body { height: auto; }
-    .kpis { grid-template-columns: 1fr 1fr; }
-    main { grid-template-columns: 1fr; }
-    #map { flex: none; height: 60vh; }
+  tbody.click tr { cursor: pointer; } tbody.click tr:hover { background: rgba(148,170,210,.1); }
+  .note { color: var(--muted); font-size: 12px; }
+  .player { left: 16px; right: 16px; bottom: 28px; padding: 10px 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .player input { flex: 1; min-width: 120px; accent-color: var(--or); }
+  #play { background: var(--or); color: #04241e; font-weight: 700; min-width: 100px; }
+  #status { width: 100%; color: var(--muted); font-size: 13px; }
+  .vehicle { width: 20px; height: 20px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 6px color-mix(in srgb, currentColor 30%, transparent), 0 0 22px 6px currentColor; background: currentColor; }
+  .maplibregl-popup-content { color: #111; padding: 6px 10px; }
+  @media (max-width: 900px) {
+    body { overflow: auto; height: auto; }
+    #map { position: relative; height: 62vh; }
+    .card { position: static; width: auto; margin: 10px; }
+    aside { overflow: visible; }
   }
 </style>
 </head>
 <body>
-<header>
+<div id="map"></div>
+<header class="card">
   <h1>RouteLab</h1>
-  <p>Kadıköy–Üsküdar yol ağında depoya dönen tek araçlı tur</p>
-  <select id="scenario" aria-label="Durak verisi"></select>
-</header>
-<div class="kpis">
-  <div>En yakın komşu<strong id="km-nn">–</strong></div>
-  <div>OR-Tools<strong id="km-or">–</strong></div>
-  <div>Kısalma<strong id="diff">–</strong></div>
-  <div>Durak (depo hariç)<strong id="count">–</strong></div>
-</div>
-<main>
-  <div class="mapbox">
-    <div id="map"></div>
-    <div class="player">
-      <button id="prev">Geri</button><button id="play">Oynat</button><button id="next">İleri</button>
-      <input type="range" id="step" min="0" value="0" aria-label="Ayak">
-      <div id="status" aria-live="polite">Veri yükleniyor…</div>
-    </div>
+  <p>Kadıköy–Üsküdar yol ağında rota simülasyonu</p>
+  <div class="row">
+    <select id="scenario" aria-label="Durak verisi"></select>
+    <button id="tilt" aria-pressed="true">3B</button>
+    <button id="follow" aria-pressed="false">Aracı takip et</button>
   </div>
-  <aside>
-    <nav role="tablist">
-      <button role="tab" data-tab="route" aria-selected="true">Rota</button>
-      <button role="tab" data-tab="analysis" aria-selected="false">Analiz</button>
-      <button role="tab" data-tab="quality" aria-selected="false">Veri</button>
-    </nav>
-    <section id="route">
-      <h2>Haritada göster</h2>
-      <label><input type="checkbox" id="show-nearest_neighbor" checked> <span class="key" style="background:var(--nn)"></span>En yakın komşu</label><br>
-      <label><input type="checkbox" id="show-ortools" checked> <span class="key" style="background:var(--or)"></span>OR-Tools</label>
-      <h2><label for="method">İzlenen rota</label></h2>
-      <select id="method"><option value="ortools">OR-Tools</option><option value="nearest_neighbor">En yakın komşu</option></select>
-      <h2>En uzun beş ayak</h2>
-      <table><tbody class="click" id="legs"></tbody></table>
-      <p class="note">Satıra tıklayınca ayak haritada açılır.</p>
-    </section>
-    <section id="analysis" hidden></section>
-    <section id="quality" hidden></section>
-  </aside>
-</main>
+</header>
+<div class="card live">
+  <div class="courier" data-m="ortools">
+    <label><input type="checkbox" id="show-ortools" checked><span class="dot" style="background:var(--or)"></span>OR-Tools</label>
+    <strong id="km-ortools">–</strong><small id="info-ortools"></small><div class="track"><i id="bar-ortools" style="background:var(--or)"></i></div>
+  </div>
+  <div class="courier" data-m="nearest_neighbor">
+    <label><input type="checkbox" id="show-nearest_neighbor" checked><span class="dot" style="background:var(--nn)"></span>En yakın komşu</label>
+    <strong id="km-nearest_neighbor">–</strong><small id="info-nearest_neighbor"></small><div class="track"><i id="bar-nearest_neighbor" style="background:var(--nn)"></i></div>
+  </div>
+  <div class="summary">OR-Tools turu <b id="diff">–</b> daha kısa · <span id="count">–</span> durak</div>
+</div>
+<div class="card player">
+  <button id="play">Oynat</button><button id="prev">Önceki durak</button><button id="next">Sonraki durak</button>
+  <input type="range" id="step" min="0" max="1000" value="0" aria-label="Kat edilen mesafe">
+  <select id="speed" aria-label="Animasyon hızı"><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="3">3×</option></select>
+  <div id="status" aria-live="polite">Veri yükleniyor…</div>
+</div>
+<aside class="card">
+  <nav role="tablist">
+    <button role="tab" data-tab="route" aria-selected="true">Rota</button>
+    <button role="tab" data-tab="analysis" aria-selected="false">Analiz</button>
+    <button role="tab" data-tab="quality" aria-selected="false">Veri</button>
+  </nav>
+  <section id="route">
+    <h2><label for="method">İzlenen rota</label></h2>
+    <select id="method"><option value="ortools">OR-Tools</option><option value="nearest_neighbor">En yakın komşu</option></select>
+    <h2>En uzun beş ayak</h2>
+    <table><tbody class="click" id="legs"></tbody></table>
+    <p class="note">Satıra tıklayınca ayak haritada açılır.</p>
+    <p class="note">Simülasyonda iki araç aynı sabit hızla ilerler. Trafik ve seyahat süresi modellenmez; canlı konum verisi değildir.</p>
+  </section>
+  <section id="analysis" hidden></section>
+  <section id="quality" hidden></section>
+</aside>
 
 <script>
-const COLORS = { nearest_neighbor: "#c2571a", ortools: "#1565a8" };
+const COLORS = { nearest_neighbor: "#ff9f43", ortools: "#2ee6c5" };
 const METHODS = Object.keys(COLORS);
 const $ = (id) => document.getElementById(id);
 const num = (v, d = 1) => Number(v).toLocaleString("tr-TR", { minimumFractionDigits: d, maximumFractionDigits: d });
 const km = (m) => num(m / 1000, 2) + " km";
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
-const map = L.map("map", { preferCanvas: true }).setView([41.01, 29.05], 13);
-L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap contributors" }).addTo(map);
-const layer = L.layerGroup().addTo(map);
+const BASE_M_PER_S = 1400; // 1× hızda animasyonun saniyede ilerlediği metre
+const map = new maplibregl.Map({
+  container: "map", style: "https://tiles.openfreemap.org/styles/dark",
+  center: [29.04, 41.005], zoom: 13, pitch: 55, bearing: -20, maxPitch: 70,
+  attributionControl: { compact: false },
+});
 
-let data, extra = {}, step = 0, timer = null;
+let data, extra = {}, dist = 0, frame = null, last = 0, ready = false, focus = null, lines = {};
+const vehicles = {};
 const scenario = () => data[$("scenario").value];
 const route = () => scenario().routes[$("method").value];
 const names = () => new Map(scenario().stops.map((s) => [s.id, s.name]));
+const total = () => Math.max(...METHODS.map((m) => lines[m].total));
 
-function stop() { clearInterval(timer); timer = null; $("play").textContent = "Oynat"; }
+const meters = ([lat1, lon1], [lat2, lon2]) => Math.hypot((lat2 - lat1) * 111320, (lon2 - lon1) * 111320 * Math.cos((lat1 * Math.PI) / 180));
 
-function render() {
-  const legs = route().legs, leg = legs[step - 1], name = names();
-  const color = COLORS[$("method").value];
-  layer.clearLayers();
-  METHODS.forEach((m) => {
-    if ($("show-" + m).checked)
-      L.polyline(scenario().routes[m].legs.map((l) => l.path).filter((p) => p.length), { color: COLORS[m], weight: 4, opacity: step ? 0.2 : 0.75 }).addTo(layer);
+// Her rotayı kümülatif mesafeli tek bir çizgiye çevirir; ayak boyları kayıtlı length_m ile eşlenir.
+function prepare(r) {
+  const pts = [], at = [], ends = [0];
+  let sum = 0;
+  r.legs.forEach((leg) => {
+    const seg = leg.path.map((p, i) => (i ? meters(leg.path[i - 1], p) : 0));
+    const k = leg.length_m / (seg.reduce((a, b) => a + b, 0) || 1);
+    let inside = 0;
+    leg.path.forEach(([lat, lon], i) => { inside += seg[i] * k; pts.push([lon, lat]); at.push(sum + inside); });
+    sum += leg.length_m;
+    ends.push(sum);
   });
-  const done = legs.slice(0, step).map((l) => l.path).filter((p) => p.length);
-  if (done.length) L.polyline(done, { color, weight: 5 }).addTo(layer);
-  if (leg && leg.path.length) L.polyline(leg.path, { color: "#c0182b", weight: 6 }).addTo(layer);
-  const visited = new Set(route().tour.slice(0, step + 1));
-  scenario().stops.forEach((s) => {
-    const current = leg && s.id === leg.to;
-    L.circleMarker([s.lat, s.lon], {
-      radius: current ? 10 : s.id === 0 ? 8 : 5, weight: current ? 4 : 2, color: current ? "#c0182b" : "#12303f",
-      fillColor: s.id === 0 ? "#12303f" : step && visited.has(s.id) ? color : "#fff", fillOpacity: 1,
-    }).bindTooltip(esc(s.name)).addTo(layer);
-  });
-  $("step").max = legs.length;
-  $("step").value = step;
-  const travelled = legs.slice(0, step).reduce((sum, l) => sum + l.length_m, 0);
-  $("status").textContent = leg
-    ? `Ayak ${step}/${legs.length}: ${name.get(leg.from)} → ${name.get(leg.to)}. Bu ayak ${km(leg.length_m)}, toplam ${km(travelled)}.`
-    : `Depodan çıkış. ${legs.length} ayak var; Oynat veya İleri ile başlayın.`;
+  return { pts, at, ends, total: sum };
 }
 
-function goTo(v) { step = Math.max(0, Math.min(route().legs.length, v)); render(); }
+// d metreye kadar olan yol; son nokta aracın konumudur.
+function upTo({ pts, at }, d) {
+  let i = at.findIndex((v) => v > d);
+  if (i === -1) return pts.slice();
+  if (i === 0) return [pts[0]];
+  const t = (d - at[i - 1]) / (at[i] - at[i - 1] || 1);
+  return pts.slice(0, i).concat([[0, 1].map((k) => pts[i - 1][k] + t * (pts[i][k] - pts[i - 1][k]))]);
+}
+
+const line = (coords) => ({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords.length > 1 ? coords : [] } });
+
+function setupLayers() {
+  const style = map.getStyle();
+  const vector = Object.keys(style.sources).find((k) => style.sources[k].type === "vector");
+  if (vector) map.addLayer({
+    id: "buildings-3d", type: "fill-extrusion", source: vector, "source-layer": "building", minzoom: 13,
+    paint: { "fill-extrusion-color": "#33456b", "fill-extrusion-opacity": 0.75,
+      "fill-extrusion-height": ["coalesce", ["get", "render_height"], 6], "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0] },
+  });
+  const add = (id, color, width, opacity) => {
+    map.addSource(id, { type: "geojson", data: line([]) });
+    map.addLayer({ id, type: "line", source: id, layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": color, "line-width": width, "line-opacity": opacity } });
+  };
+  METHODS.forEach((m) => { add("plan-" + m, COLORS[m], 2, 0.3); add("glow-" + m, COLORS[m], 14, 0.25); add("done-" + m, COLORS[m], 4, 1); });
+  add("focus", "#ff4d6d", 7, 1);
+  map.addSource("stops", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  map.addLayer({ id: "stops", type: "circle", source: "stops", paint: {
+    "circle-radius": ["case", ["==", ["get", "id"], 0], 9, 5], "circle-color": ["get", "fill"],
+    "circle-stroke-color": "#fff", "circle-stroke-width": 2, "circle-pitch-alignment": "map" } });
+  const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false });
+  map.on("mouseenter", "stops", (e) => popup.setLngLat(e.features[0].geometry.coordinates).setText(e.features[0].properties.name).addTo(map));
+  map.on("mouseleave", "stops", () => popup.remove());
+  METHODS.forEach((m) => {
+    const el = document.createElement("div");
+    el.className = "vehicle"; el.style.color = COLORS[m];
+    vehicles[m] = new maplibregl.Marker({ element: el }).setLngLat([29.0496, 41.0091]).addTo(map);
+  });
+}
+
+const fit = (coords, maxZoom = 15) => {
+  const b = coords.reduce((acc, c) => acc.extend(c), new maplibregl.LngLatBounds(coords[0], coords[0]));
+  const wide = innerWidth > 900;
+  map.fitBounds(b, { padding: wide ? { top: 40, bottom: 130, left: 400, right: 400 } : 30, pitch: map.getPitch(), bearing: map.getBearing(), maxZoom });
+};
+
+function render() {
+  const active = $("method").value, followed = lines[active], name = names();
+  const visited = {};
+  METHODS.forEach((m) => {
+    const l = lines[m], shown = $("show-" + m).checked, d = Math.min(dist, l.total);
+    const done = upTo(l, d);
+    visited[m] = new Set(scenario().routes[m].tour.filter((_, i) => l.ends[i] <= d + 0.5));
+    $("km-" + m).textContent = km(d);
+    const count = l.ends.slice(1, -1).filter((e) => e <= d + 0.5).length;
+    $("info-" + m).textContent = `${count}/${scenario().stops.length - 1} durak · toplam tur ${km(l.total)}` + (dist >= l.total ? " · depoya döndü" : "");
+    $("bar-" + m).style.width = (100 * d) / l.total + "%";
+    if (!ready) return;
+    map.getSource("plan-" + m).setData(line(shown ? l.pts : []));
+    map.getSource("glow-" + m).setData(line(shown ? done : []));
+    map.getSource("done-" + m).setData(line(shown ? done : []));
+    vehicles[m].setLngLat(done.at(-1));
+    vehicles[m].getElement().style.display = shown ? "" : "none";
+  });
+  if (ready) {
+    map.getSource("focus").setData(line(focus === null ? [] : route().legs[focus].path.map(([lat, lon]) => [lon, lat])));
+    map.getSource("stops").setData({ type: "FeatureCollection", features: scenario().stops.map((s) => ({
+      type: "Feature", geometry: { type: "Point", coordinates: [s.lon, s.lat] },
+      properties: { id: s.id, name: s.name, fill: s.id === 0 ? "#ffffff" : dist && visited[active].has(s.id) ? COLORS[active] : "#1b2742" } })) });
+    if ($("follow").getAttribute("aria-pressed") === "true" && frame) map.jumpTo({ center: upTo(followed, Math.min(dist, followed.total)).at(-1) });
+  }
+  $("step").value = Math.round((1000 * dist) / total());
+  const i = followed.ends.findIndex((e) => e > dist + 0.5) - 1;
+  const leg = i >= 0 ? route().legs[i] : null;
+  $("status").textContent = !dist ? "Depodan çıkış. Oynat ile iki aracı aynı anda başlatın."
+    : leg ? `Ayak ${i + 1}/${route().legs.length}: ${name.get(leg.from)} → ${name.get(leg.to)} (${km(leg.length_m)})`
+    : "İzlenen araç depoya döndü.";
+}
+
+function stop() { cancelAnimationFrame(frame); frame = null; $("play").textContent = "Oynat"; }
+function tick(now) {
+  dist = Math.min(total(), dist + (Math.min(now - last, 100) / 1000) * BASE_M_PER_S * +$("speed").value);
+  last = now;
+  if (dist >= total()) { stop(); render(); return; }
+  render();
+  frame = requestAnimationFrame(tick);
+}
+function goTo(d) { focus = null; dist = Math.max(0, Math.min(total(), d)); render(); }
 
 function longest() {
   const name = names();
@@ -146,7 +244,7 @@ function longest() {
 function bars(title, rows, unit) {
   const max = Math.max(...rows.map((r) => r[1]));
   return `<h2>${title}</h2>` + rows.map(([label, v, color]) =>
-    `<div class="bar"><span>${esc(label)}</span><span><i style="width:${(100 * v) / max}%;background:${color || "#12303f"}"></i></span><b>${num(v, unit === "" ? 0 : 1)}${unit}</b></div>`).join("");
+    `<div class="bar"><span>${esc(label)}</span><span><i style="width:${(100 * v) / max}%;background:${color || "#6f8cc0"}"></i></span><b>${num(v, unit === "" ? 0 : 1)}${unit}</b></div>`).join("");
 }
 
 function panels() {
@@ -181,13 +279,12 @@ function panels() {
 }
 
 function showScenario() {
-  stop(); step = 0;
+  stop(); dist = 0; focus = null;
+  lines = Object.fromEntries(METHODS.map((m) => [m, prepare(scenario().routes[m])]));
   const nn = scenario().routes.nearest_neighbor.cost_m, or = scenario().routes.ortools.cost_m;
-  $("km-nn").textContent = km(nn);
-  $("km-or").textContent = km(or);
   $("diff").textContent = `%${num((100 * (nn - or)) / nn)}`;
   $("count").textContent = scenario().stops.length - 1;
-  map.fitBounds(scenario().stops.map((s) => [s.lat, s.lon]), { padding: [20, 20] });
+  if (ready) fit(scenario().stops.map((s) => [s.lon, s.lat]));
   longest(); render();
   if (extra.comparison) panels();
 }
@@ -195,19 +292,32 @@ function showScenario() {
 $("scenario").onchange = showScenario;
 $("method").onchange = () => { stop(); longest(); goTo(0); };
 METHODS.forEach((m) => ($("show-" + m).onchange = render));
-$("prev").onclick = () => { stop(); goTo(step - 1); };
-$("next").onclick = () => { stop(); goTo(step + 1); };
-$("step").oninput = (e) => { stop(); goTo(+e.target.value); };
+$("prev").onclick = () => { stop(); goTo([...lines[$("method").value].ends].reverse().find((e) => e < dist - 1) ?? 0); };
+$("next").onclick = () => { stop(); goTo(lines[$("method").value].ends.find((e) => e > dist + 1) ?? total()); };
+$("step").oninput = (e) => { stop(); goTo((total() * e.target.value) / 1000); };
 $("play").onclick = () => {
-  if (timer) return stop();
-  if (step >= route().legs.length) goTo(0);
+  if (frame) return stop();
+  if (dist >= total()) dist = 0;
+  focus = null; last = performance.now();
   $("play").textContent = "Duraklat";
-  goTo(step + 1);
-  timer = setInterval(() => { goTo(step + 1); if (step >= route().legs.length) stop(); }, 900);
+  if ($("follow").getAttribute("aria-pressed") === "true") map.jumpTo({ zoom: 15.5 });
+  frame = requestAnimationFrame(tick);
 };
-const openLeg = (e) => { const row = e.target.closest("tr"); if (row) { stop(); goTo(+row.dataset.step); } };
+const toggle = (id) => { const on = $(id).getAttribute("aria-pressed") !== "true"; $(id).setAttribute("aria-pressed", on); return on; };
+$("follow").onclick = () => { if (toggle("follow")) map.easeTo({ zoom: 15.5, center: upTo(lines[$("method").value], dist).at(-1) }); };
+$("tilt").onclick = () => { const on = toggle("tilt"); map.easeTo({ pitch: on ? 55 : 0, bearing: on ? -20 : 0 }); };
+const openLeg = (e) => {
+  const row = e.target.closest("tr");
+  if (!row) return;
+  stop();
+  const i = +row.dataset.step - 1;
+  goTo(lines[$("method").value].ends[i]);
+  focus = i; render();
+  if (ready) fit(route().legs[i].path.map(([lat, lon]) => [lon, lat]), 16);
+};
 $("legs").onclick = openLeg;
 $("legs").onkeydown = (e) => { if (e.key === "Enter") openLeg(e); };
+map.on("load", () => { setupLayers(); ready = true; if (data) { fit(scenario().stops.map((s) => [s.lon, s.lat])); render(); } });
 document.querySelectorAll("[data-tab]").forEach((tab) => (tab.onclick = () => {
   document.querySelectorAll("[data-tab]").forEach((t) => {
     t.setAttribute("aria-selected", t === tab);
