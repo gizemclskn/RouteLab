@@ -45,12 +45,27 @@ Yol grupları bu projeye özgü bir analiz tercihidir, OSM’nin resmî sınıfl
 Eşleşme mesafesi tablosundaki en uzak kayıtları ve depoyu uydu görüntüsü ve yol ağı verisiyle inceledim. Hiçbir nokta silinmedi; eşik üstündeki nokta işaretlendi.
 
 - **Eşik aşımı:** Tablodaki 36 kayıt (35 teslimat noktası ve depo) içinde yalnızca 34 numaralı nokta 100 m eşiğini aştı (114,46 m).
-- **34 numaralı nokta:** Uydu görüntüsünde nokta bir konut bloğunun içinde ve çevresinde demiryolu, otoyol ya da dere gibi bir engel görünmüyor. Eşleştiği düğüm Melih Cevdet Anday Sokağı ile Mektep Sokağı'nın (residential) kavşağı. Mesafe, noktanın blok ortasında olmasından ve eşleştirmenin yola değil en yakın düğüme yapılmasından kaynaklanıyor olabilir; noktanın en yakın yol kenarına uzaklığı ölçülmedi.
+- **34 numaralı nokta:** Uydu görüntüsünde nokta bir konut bloğunun içinde ve çevresinde demiryolu, otoyol ya da dere gibi bir engel görünmüyor. Eşleştiği düğüm Melih Cevdet Anday Sokağı ile Mektep Sokağı'nın (residential) kavşağı. Mesafe, noktanın blok ortasında olmasından ve eşleştirmenin yola değil en yakın düğüme yapılmasından kaynaklanıyor olabilir; noktanın en yakın yol kenarına uzaklığı bu incelemede ölçülmedi; sonradan ölçüldü: 24,27 m (bkz. Eşleşme kalitesi).
 - **28 numaralı nokta:** 38,69 m ile eşiğin altında, ancak eşleştiği düğüm trunk sınıfı bir yolda (Şile Otoyolu / Altunizade Köprüsü). Uydu görüntüsünde nokta otoyol ve rampa arasındaki dar bir yeşil şeritte. Eşik yalnızca mesafeyi ölçüyor; eşleşilen yolun noktaya erişim için makul olup olmadığını ölçmüyor. Bu nokta dolambaç oranının en yüksek olduğu nokta da (2,21); iki bulgu arasında bir bağ olup olmadığı ayrıca incelenmedi.
 - **Depo:** 70,90 m ile eşiğin altında. Eşleştiği düğüm Acıbadem Caddesi (primary) ile Çeçen Sokağı (secondary) kavşağında. Depoya en yakın yol 54,9 m ile Erdem Sokağı, ancak eşleştirme düğüm bazlı olduğu için 70,9 m uzaktaki Acıbadem düğümü seçildi.
 - **Servis yolları:** Ağda hiç `service` türü yok (OSMnx `drive` filtresinin sonucu olabilir); yol türü analizinde servis yolu km'si bu yüzden yok.
 
-**Sonuç:** Düğüme eşleştirme, eşleşme mesafesini ve bağlanılan yolun sınıfını etkileyebilir. Kenara izdüşüm eşleştirmesi bu projede yapılmadı; bu farkın rota sonucuna etkisi ölçülmedi.
+**Sonuç:** Düğüme eşleştirme, eşleşme mesafesini ve bağlanılan yolun sınıfını etkileyebilir. Kenara izdüşüm eşleştirmesi bu projede yapılmadı. Farkın rota sonucuna etkisi doğrudan denenmedi; aşağıdaki Eşleşme kalitesi bölümünde yalnızca kaba bir büyüklük kıyası yapıldı.
+
+## Eşleşme kalitesi (tohum 42)
+
+`src/quality.py`, her noktanın en yakın düğüme uzaklığını (`snap_dist_m`) en yakın yol kenarına uzaklığıyla (`edge_dist_m`) karşılaştırır. Aradaki fark `snap_excess_m`: nokta yola yakınken düğüm eşleştirmesinin ona ne kadar fazladan kaydırdığı. Her düğümün değdiği kenarların `highway` türleri de kaydedilir; değen kenarlardan biri `motorway`, `trunk` veya bunların `_link` türündeyse düğüm "hızlı yol düğümü" sayılır (`node_is_fast`). Sonuçlar `outputs/match_quality.csv` dosyasında ve `delivery_points.geojson` alanlarındadır (36 kayıt: 35 teslimat ve depo).
+
+| Ölçü | Medyan | En çok |
+| --- | --- | --- |
+| Düğüm uzaklığı (m) | 31,2 | 114,5 |
+| Kenar uzaklığı (m) | 12,2 | 54,9 (depo) |
+| Fazla kayma (m) | 16,5 | 90,2 (nokta 34) |
+
+- **Hızlı yol düğümü:** 36 kayıttan yalnızca 1'i, 28 numaralı nokta (`primary;trunk`, fazla kayma 31,1 m). Bu, harita incelemesindeki bulguyla örtüşüyor.
+- **En büyük fazla kayma:** 34 (90,2 m), 24 (54,6 m), 8 (42,5 m), 4 (41,6 m), 7 (41,2 m). İlk sekizin altısı `residential` bir düğüme bağlı; eşleştirme farkı tek tük aykırı değerlerden değil, sokak ortasındaki binaların kavşak düğümlerine bağlanmasından kaynaklanıyor. 24 numaralı noktanın düğümü `primary;tertiary` bir kavşakta (81,2 m).
+- **Depo:** Kenar uzaklığı 54,9 m; harita incelemesindeki Erdem Sokağı ölçümüyle aynı.
+- **Rotaya etkisi (kaba kıyas):** 35 teslimat noktasının düğüm uzaklıklarının toplamı 1,25 km, fazla kaymaların toplamı 0,77 km. Bu, OR-Tools rotasının (58,69 km) yaklaşık %2,1'i. En yakın komşu ile OR-Tools arasındaki fark ise 18,23 km. Gidiş-dönüş için bu toplam ikiye katlansa bile (2,5 km) fark kat kat büyük kalıyor. Bu yalnızca bir büyüklük kıyasıdır: tek yönlü sokaklar nedeniyle farklı düğüm seçimi mesafeyi daha fazla değiştirebilir ve kenara izdüşüm eşleştirmesi denenmediği için bu doğrudan ölçülmedi.
 
 ## Yöntem
 
@@ -100,6 +115,7 @@ py -3.12 -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python src/network.py
+python src/quality.py
 python src/routing.py
 python src/analysis.py
 python src/analysis.py seeds
