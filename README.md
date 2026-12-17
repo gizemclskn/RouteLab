@@ -97,6 +97,49 @@ Eşleşme mesafesi tablosundaki en uzak kayıtları ve depoyu uydu görüntüsü
 - **Depo:** Kenar uzaklığı 54,9 m; harita incelemesindeki Erdem Sokağı ölçümüyle aynı.
 - **Rotaya etkisi (kaba kıyas):** 35 teslimat noktasının düğüm uzaklıklarının toplamı 1,25 km; bu, OR-Tools rotasının (58,69 km) yaklaşık %2,1'i. Fazla kaymaların toplamı ise 0,77 km (yaklaşık %1,3). En yakın komşu ile OR-Tools arasındaki fark ise 18,23 km. Gidiş-dönüş için 1,25 km ikiye katlansa bile (2,5 km) fark kat kat büyük kalıyor. Bu yalnızca bir büyüklük kıyasıdır: tek yönlü sokaklar nedeniyle farklı düğüm seçimi mesafeyi daha fazla değiştirebilir ve kenara izdüşüm eşleştirmesi denenmediği için bu doğrudan ölçülmedi.
 
+### Bu ölçümler neden önemli
+
+Düğüm uzaklığı tek başına noktanın yola ne kadar uzak olduğunu değil, en yakın düğüme ne kadar uzak olduğunu söyler. Kenar uzaklığı ve aradaki fark (`snap_excess_m`) ise eşleştirmenin noktayı yoldan ne kadar uzaklaştırdığını gösterir. Örneğin 34 numaralı nokta yola 24,27 m uzaktayken bağlandığı düğüm 114,46 m uzaktadır. Yukarıdaki sayılar, aşağıda anlatılan bina–yol bağlantısı sorununun ne kadar yaygın göründüğüne dair mevcut ölçüm tabanıdır; yeni bir ölçüm değildir.
+
+### Bina–yol bağlantısı sorunu (konumsal sapma)
+
+Web sayfasındaki rotalar harita üzerinde incelenirken bazı teslimat noktalarında şu durum gözlendi: rota, noktanın bulunduğu binanın önündeki yoldan değil, yakındaki başka bir yoldan geçiyor. Bu gözlem tek başına bir ölçüm değildir; sayısal dayanağı yukarıdaki eşleşme kalitesi ölçümleridir.
+
+Teknik açıklama:
+
+- Ana senaryodaki teslimat noktası, bir bina poligonunun içinden seçilen temsilî noktadır (`representative_point`, `src/network.py`). Yani koordinat yolda değil, binanın üzerindedir.
+- Eşleştirme yalnızca düğüm koordinatlarına bakar. Her noktaya Öklid mesafesi en küçük olan düğüm atanır; düğümlere bağlı kenarların geometrisi, yönü, `highway` türü ve binaya erişimi dikkate alınmaz.
+- Düğümler çoğunlukla kavşak noktalarıdır. Bu nedenle sokak ortasındaki bir bina, kendi cephesindeki yol yerine, geometrik olarak daha yakın olan bir kavşak düğümüne bağlanabilir (bkz. yukarıdaki fazla kayma bulguları).
+- Mesafe matrisi bu düğümler arasındaki yol mesafesidir (`build_distance_matrix`, `src/routing.py`). Rota, seçilen düğümden geçer; bu düğüm bina cephesindeki yol bağlantısı olmayabilir. Haritada rota binanın yanından veya arkasından geçiyormuş gibi görünebilir.
+
+Bu durum her zaman algoritmik bir hata değildir. Yöntem tasarlandığı gibi çalışmaktadır; sorun, geometrik yakınlığın gerçek teslimat erişilebilirliği (road accessibility) ile aynı şey olmamasından kaynaklanan, en yakın düğüm eşleştirmenin bir sınırlılığıdır. Tek yönlü sokaklar, erişim kısıtları ve bina girişinin hangi yola baktığı gibi bilgiler bu yöntemde modellenmez. 28 numaralı nokta (trunk sınıfı düğüm) bu sınırlılığın ölçülmüş bir örneğidir.
+
+### Mevcut yöntem neden seçildi
+
+En yakın düğüm eşleştirme, bu projede başlangıç yöntemi olarak seçildi:
+
+- Uygulaması basittir: her nokta için düğümlere olan Öklid mesafeleri hesaplanıp en küçüğü seçilir; ek geometri işlemi gerekmez.
+- Hesaplama açısından hafiftir ve teslimat koordinatlarını OSM yol ağına bağlamanın doğrudan bir yoludur.
+- Mesafe matrisi, en yakın komşu ve OR-Tools karşılaştırmasının çalışan bir ilk prototipini kurmayı sağladı.
+
+Bu yöntemin sonucu geometrik olarak yakın bir düğümdür; teslimat için en uygun düğüm olduğu doğrulanmış değildir. Bu README'deki tüm rota sonuçları ve tablolar bu yöntemle üretilmiştir.
+
+### Devam eden iyileştirme çalışması (uygulanmadı)
+
+Aşağıdakiler üzerinde çalışılan ve planlanan iyileştirmelerdir. **Hiçbiri henüz uygulanmadı; bu README'deki veri akışı, sonuçlar ve rotalar en yakın düğüm eşleştirme ile üretilmiştir.** Yeni yöntemin doğruluğu test edilmeden mevcut yöntemin yerine geçmiş sayılmamalıdır.
+
+1. En yakın düğüm eşleştirmenin yanında en yakın yol kenarı eşleştirmeyi (nearest-edge matching) değerlendirmek.
+2. Teslimat koordinatını en yakın düğüme bağlamak yerine, uygun yol geometrisi üzerine izdüşürmeyi (projection) incelemek.
+3. Yalnızca geometrik mesafeyi değil, yolun araç erişimine uygunluğunu ve OSM yol özelliklerini de değerlendirmek.
+4. Orijinal teslimat koordinatı ile eşleştirilen yol konumu arasındaki mesafeyi (konumsal sapma, spatial offset) hesaplamak.
+5. Bu mesafe belirli bir eşik değerini aştığında noktaları kalite kontrolü için işaretlemek.
+6. Eski ve yeni eşleştirme yöntemlerini aynı veri kümeleri üzerinde karşılaştırmak.
+7. Yeni yöntemin rota mesafelerine ve harita görselleştirmelerine etkisini ölçmek.
+
+Mevcut kodla ilişkisi: `src/quality.py` kenar uzaklığını (`edge_dist_m`) ve fazla kaymayı yalnızca tanı amacıyla ölçer; rota bu konumlara değil, düğümlere bağlanır. `src/network.py` içindeki 100 m eşiği de mevcut düğüm eşleştirme mesafesi için işaretleme yapar. Madde 4 ve 5, bu tanı ölçümlerinden ayrı olarak, yeni eşleştirme yönteminin ürettiği konum için planlanmıştır.
+
+Bir kenara izdüşüm de bina girişine bakan yolu garanti etmez: bir bina birden fazla yola yakın olabilir ve OSM verisinde giriş bilgisi her zaman bulunmaz. Bu nedenle yeni yöntemin de bina–yol bağlantısını ne ölçüde iyileştirdiği ayrıca sınanacaktır.
+
 ## Duyarlılık analizi
 
 `src/sensitivity.py` iki şeyi sınar; sonuçlar `outputs/sensitivity.csv` dosyasındadır.
@@ -170,7 +213,7 @@ Eczane kümelerinde fark %12,6–25,2 (medyan %20,3); aynı beş tohumla senteti
 
 1. İlçe sınırları 1000 m tamponla genişletilip OSM sürüş ağı indirilir, EPSG:32635’e projekte edilir ve en büyük güçlü bağlı bileşen alınır (13.257 → 13.026 düğüm).
 2. İlçe içindeki 46.798 bina arasından sabit tohumla 35 nokta seçilir. Depo, Acıbadem Cad. No:133’teki PTT yerleşkesidir (OSM way/85647851).
-3. Noktalar en yakın ağ düğümüne eşleştirilir.
+3. Noktalar Öklid mesafesine göre en yakın ağ düğümüne eşleştirilir (en yakın düğüm eşleştirme, nearest-node matching; `snap_points`, `src/network.py`). Yol kenarının geometrisi, yönü ve yol sınıfı bu adımda kullanılmaz.
 4. Yönlü yol mesafesi matrisi Dijkstra ile hesaplanır ve tam sayıya yuvarlanır.
 5. En yakın komşu ve OR-Tools (PATH_CHEAPEST_ARC + GUIDED_LOCAL_SEARCH) aynı matrisi çözer.
 6. Rotalar gerçek yol kenarlarının geometrisiyle çizilir.
@@ -200,6 +243,8 @@ Yapay zekânın yanıldığı örnekler:
 - Depo gerçek bir tesisin konumudur; rotalar PTT’nin operasyonunu temsil etmez.
 - Maliyet yalnızca mesafedir. Trafik, süre, kapasite ve zaman penceresi modellenmez.
 - En yakın düğüme eşleştirme gerçek bina girişini bulmaz ve noktanın bağlandığı yolun sınıfını etkileyebilir (ör. 28 numaralı nokta trunk sınıfı bir düğüme bağlandı).
+- En yakın düğüm eşleştirme yol geometrisini, yönünü ve binaya erişimi dikkate almaz; nokta, bina cephesindeki yol yerine yakındaki başka bir yolun düğümüne bağlanabilir ve rota haritada binanın yanından veya arkasından geçiyor görünebilir. Bu, yöntemin bir sınırlılığıdır (bkz. Eşleşme kalitesi). Mesafe matrisine noktadan düğüme olan mesafe eklenmez.
+- En yakın yol kenarı eşleştirme ve izdüşüm üzerinde çalışılıyor ancak uygulanmadı; bu README'deki tüm sonuçlar en yakın düğüm eşleştirmeye aittir.
 - OSM sürüş filtresi erişim kısıtlarını tam yansıtmayabilir. Saha doğrulaması yapılmadı.
 - Sonuçlar bu senaryoya özgüdür ve genellenemez.
 
