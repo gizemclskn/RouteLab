@@ -10,6 +10,7 @@ import json
 import geopandas as gpd
 
 from analysis import METHODS, edge_line, route_edges
+from matching import attach_points
 from network import CRS_GEO, CRS_METRIC, load_or_build_network
 from routing import OUTPUT_DIR
 
@@ -41,13 +42,22 @@ def build_legs(G, tour, nodes):
 
 
 def build_scenario(G, label, points, routes):
-    """Bir senaryonun duraklarını ve iki rotasını sayfa biçimine getirir."""
+    """Bir senaryonun duraklarını ve iki rotasını sayfa biçimine getirir.
+
+    G durak düğümlerini içermeli (matching.attach_points).
+    """
     points = points.sort_values("point_id", ignore_index=True)
     nodes = [int(node) for node in points["node"]]
     geographic = points.to_crs(CRS_GEO)
 
+    # Durağın yoldaki yeri: haritada binadan yola bağlantı çizgisi için
+    road = gpd.GeoSeries(
+        gpd.points_from_xy([G.nodes[n]["x"] for n in nodes], [G.nodes[n]["y"] for n in nodes]),
+        crs=CRS_METRIC,
+    ).to_crs(CRS_GEO)
+
     stops = []
-    for row in geographic.itertuples():
+    for row, place in zip(geographic.itertuples(), road):
         pid = int(row.point_id)
         name = getattr(row, "name", None)
         if pid == 0:
@@ -55,7 +65,8 @@ def build_scenario(G, label, points, routes):
         elif not isinstance(name, str):
             name = f"Nokta {pid}"
         stops.append(
-            {"id": pid, "name": name, "lat": round(row.geometry.y, 6), "lon": round(row.geometry.x, 6)}
+            {"id": pid, "name": name, "lat": round(row.geometry.y, 6), "lon": round(row.geometry.x, 6),
+             "road": [round(place.y, 6), round(place.x, 6)]}
         )
 
     methods = {}
@@ -79,7 +90,8 @@ def main():
     for key, (label, points_file, routes_file) in SCENARIOS.items():
         points = gpd.read_file(OUTPUT_DIR / points_file).to_crs(CRS_METRIC)
         routes = json.loads((OUTPUT_DIR / routes_file).read_text(encoding="utf-8"))
-        data[key] = build_scenario(G, label, points, routes)
+        stops_graph, _ = attach_points(G, points)
+        data[key] = build_scenario(stops_graph, label, points, routes)
         nn, ortools = (data[key]["routes"][m]["cost_m"] / 1000 for m in METHODS)
         print(f"{label}: en yakın komşu {nn:.2f} km, OR-Tools {ortools:.2f} km")
 

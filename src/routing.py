@@ -11,6 +11,8 @@ import numpy as np
 import osmnx as ox
 from ortools.constraint_solver import pywrapcp, routing_enums_pb2
 
+from matching import attach_points
+
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data"
 OUTPUT_DIR = ROOT / "outputs"
@@ -92,9 +94,13 @@ def solve_ortools(matrix, time_limit_s=TIME_LIMIT_S):
 
 
 def load_inputs():
+    """Kayıtlı eşleşmeleri ağa işler; duraklı ağı ve durak düğümlerini döndürür."""
     G = ox.load_graphml(DATA_DIR / "network.graphml")
     points = gpd.read_file(OUTPUT_DIR / "delivery_points.geojson").sort_values("point_id")
-    return G, [int(node) for node in points["node"]]
+    G, nodes = attach_points(G, points)
+    if nodes != [int(node) for node in points["node"]]:
+        raise ValueError("Kayıtlı durak düğümleri ağla uyuşmuyor; src/network.py'yi yeniden çalıştırın")
+    return G, nodes
 
 
 def main():

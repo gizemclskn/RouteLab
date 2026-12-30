@@ -1,7 +1,9 @@
 """RouteLab - adım 4.3: duyarlılık analizi (OR-Tools süre sınırı ve nokta kümesi sayısı)."""
 
 import json
+import os
 import time
+from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime, timezone
 from importlib.metadata import version
 
@@ -13,7 +15,7 @@ from network import (
     generate_points,
     get_building_points,
     get_study_area,
-    snap_points,
+    match_points,
 )
 from routing import (
     DATA_DIR,
@@ -57,8 +59,8 @@ def compare_methods(matrix, time_limit_s):
 
 
 def points_and_matrix(G, pool, seed):
-    points = snap_points(G, generate_points(pool, seed=seed))
-    matrix = to_int_matrix(build_distance_matrix(G, [int(n) for n in points["node"]]))
+    stops_graph, points = match_points(G, generate_points(pool, seed=seed))
+    matrix = to_int_matrix(build_distance_matrix(stops_graph, [int(n) for n in points["node"]]))
     return points, matrix
 
 
@@ -80,27 +82,24 @@ def summarize(table):
 def main():
     G = ox.load_graphml(DATA_DIR / "network.graphml")
     pool = get_building_points(get_study_area())
+    # 1) Süre sınırı: ana tohum, aynı nokta kümesi; 2) 20 tohum, varsayılan süre sınırı
+    runs = [("time_limit", SEED, limit) for limit in TIME_LIMITS_S]
+    runs += [("seed", seed, TIME_LIMIT_S) for seed in SEEDS]
+    inputs = {seed: points_and_matrix(G, pool, seed) for seed in SEEDS}
+
+    # OR-Tools süreyi sonuna kadar kullanır; çözümler çekirdek başına bir süreçte koşar
     rows = []
-
-    # 1) Süre sınırı: ana tohum, aynı nokta kümesi ve matris
-    points, matrix = points_and_matrix(G, pool, SEED)
-    for limit in TIME_LIMITS_S:
-        row = compare_methods(matrix, limit)
-        rows.append({"experiment": "time_limit", "seed": SEED, "time_limit_s": limit, **row,
-                     "suspicious_points": int(points["suspicious"].sum()),
-                     "shared_node_points": int(points["shared_node"].sum())})
-        print(f"süre {limit:>3} sn (tohum {SEED}): OR-Tools {row['ortools_km']:.2f} km, "
-              f"fark %{row['diff_pct']:.1f}", flush=True)
-
-    # 2) Nokta kümesi: 20 tohum, varsayılan süre sınırı
-    for seed in SEEDS:
-        points, matrix = points_and_matrix(G, pool, seed)
-        row = compare_methods(matrix, TIME_LIMIT_S)
-        rows.append({"experiment": "seed", "seed": seed, "time_limit_s": TIME_LIMIT_S, **row,
-                     "suspicious_points": int(points["suspicious"].sum()),
-                     "shared_node_points": int(points["shared_node"].sum())})
-        print(f"tohum {seed}: NN {row['nn_km']:.2f} km, OR-Tools {row['ortools_km']:.2f} km, "
-              f"fark %{row['diff_pct']:.1f}", flush=True)
+    with ProcessPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as executor:
+        results = executor.map(
+            compare_methods, [inputs[seed][1] for _, seed, _ in runs], [limit for *_, limit in runs]
+        )
+        for (experiment, seed, limit), row in zip(runs, results):
+            points = inputs[seed][0]
+            rows.append({"experiment": experiment, "seed": seed, "time_limit_s": limit, **row,
+                         "suspicious_points": int(points["suspicious"].sum()),
+                         "shared_node_points": int(points["shared_node"].sum())})
+            print(f"tohum {seed}, {limit} sn: NN {row['nn_km']:.2f} km, "
+                  f"OR-Tools {row['ortools_km']:.2f} km, fark %{row['diff_pct']:.1f}", flush=True)
 
     table = pd.DataFrame(rows)
     table.to_csv(OUTPUT_DIR / "sensitivity.csv", index=False)

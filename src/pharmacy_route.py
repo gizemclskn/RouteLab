@@ -21,7 +21,7 @@ from network import (
     N_POINTS,
     SEED,
     load_or_build_network,
-    snap_points,
+    match_points,
 )
 from routing import (
     OUTPUT_DIR,
@@ -108,8 +108,8 @@ def main():
     rows = []
     for seed in SEEDS:
         print(f"Tohum {seed} çözülüyor (yaklaşık {TIME_LIMIT_S} sn)...", flush=True)
-        points = snap_points(G, sample_pharmacies(pharmacies, seed))
-        result = solve_scenario(G, points)
+        stops_graph, points = match_points(G, sample_pharmacies(pharmacies, seed))
+        result = solve_scenario(stops_graph, points)
         rows.append(comparison_row(seed, result))
         if seed == SEED:
             write_main_outputs(points, result)
@@ -122,7 +122,7 @@ def main():
     print("\nEczane senaryosu:")
     print(table.to_string(index=False))
     print(f"Fark medyanı: %{table['diff_pct'].median():.1f}")
-    print(f"Tohum {SEED}: 100 m üstü eşleşme {above}, düğüm paylaşan kayıt {shared}")
+    print(f"Tohum {SEED}: 100 m üstü eşleşme {above}, durak paylaşan kayıt {shared}")
 
     synthetic = OUTPUT_DIR / "comparison.csv"
     if synthetic.exists():

@@ -1,0 +1,25 @@
+{
+  "stop_error_m": {
+    "node": {
+      "median": 31.3,
+      "p75": 52.7,
+      "p90": 82.3,
+      "within_10m_pct": 10.4
+    },
+    "edge": {
+      "median": 0.0,
+      "p75": 0.0,
+      "p90": 34.5,
+      "within_10m_pct": 80.2
+    }
+  },
+  "edge_closer": 4659,
+  "node_closer": 812,
+  "buildings": 5563,
+  "node_correct": 4653,
+  "edge_correct": 4452,
+  "only_node_correct": 715,
+  "only_edge_correct": 514,
+  "node_dist_median_m": 36.4,
+  "edge_dist_median_m": 17.9
+}

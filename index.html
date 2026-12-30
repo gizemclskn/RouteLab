@@ -110,6 +110,7 @@
     <table><tbody class="click" id="legs"></tbody></table>
     <p class="note">Satıra tıklayınca ayak haritada açılır.</p>
     <p class="note">Simülasyonda iki araç aynı sabit hızla ilerler. Trafik ve seyahat süresi modellenmez; canlı konum verisi değildir.</p>
+    <p class="note">Kesikli çizgi, binayı aracın durduğu yol noktasına bağlar; rota uzunluğuna dahil değildir.</p>
   </section>
   <section id="analysis" hidden></section>
   <section id="quality" hidden></section>
@@ -180,6 +181,9 @@ function setupLayers() {
   };
   METHODS.forEach((m) => { add("plan-" + m, COLORS[m], 2, 0.3); add("glow-" + m, COLORS[m], 14, 0.25); add("done-" + m, COLORS[m], 4, 1); });
   add("focus", "#ff4d6d", 7, 1);
+  // Bina ile yoldaki durak arasındaki bağlantı (araç rotasına dahil değildir)
+  map.addSource("access", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  map.addLayer({ id: "access", type: "line", source: "access", paint: { "line-color": "#fff", "line-width": 2, "line-opacity": 0.8, "line-dasharray": [1.5, 1.5] } });
   map.addSource("stops", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
   map.addLayer({ id: "stops", type: "circle", source: "stops", paint: {
     "circle-radius": ["case", ["==", ["get", "id"], 0], 9, 5], "circle-color": ["get", "fill"],
@@ -220,6 +224,7 @@ function render() {
   });
   if (ready) {
     map.getSource("focus").setData(line(focus === null ? [] : route().legs[focus].path.map(([lat, lon]) => [lon, lat])));
+    map.getSource("access").setData({ type: "FeatureCollection", features: scenario().stops.filter((s) => s.road).map((s) => line([[s.lon, s.lat], [s.road[1], s.road[0]]])) });
     map.getSource("stops").setData({ type: "FeatureCollection", features: scenario().stops.map((s) => ({
       type: "Feature", geometry: { type: "Point", coordinates: [s.lon, s.lat] },
       properties: { id: s.id, name: s.name, fill: s.id === 0 ? "#ffffff" : dist && visited[active].has(s.id) ? COLORS[active] : "#1b2742" } })) });

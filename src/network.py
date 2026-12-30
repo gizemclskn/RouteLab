@@ -10,6 +10,8 @@ import numpy as np
 import osmnx as ox
 from shapely.geometry import Point
 
+from matching import attach_points, match_edges, nearest_nodes
+
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data"
 OUTPUT_DIR = ROOT / "outputs"
@@ -27,6 +29,17 @@ N_POINTS = 35
 SEED = 42
 SNAP_THRESHOLD_M = 100
 
+# OSM'nin sabit anlık görüntüleri: yeniden indirmede de aynı ağ ve bina havuzu gelir
+NETWORK_SNAPSHOT = "2026-12-12T18:17:12Z"
+BUILDING_SNAPSHOT = "2026-12-13T14:05:48Z"
+
+
+def use_snapshot(moment):
+    """Sonraki Overpass sorgularını verilen andaki OSM verisine sabitler."""
+    ox.settings.overpass_settings = (
+        '[out:json][timeout:{timeout}][date:"' + moment + '"]{maxsize}'
+    )
+
 
 def get_study_area():
     """İlçe sınırlarının birleşimi (tamponsuz, EPSG:4326)."""
@@ -43,6 +56,7 @@ def buffer_area(area, buffer_m=BUFFER_M):
 def build_network():
     """Ağı indirir, projekte eder ve en büyük güçlü bağlı bileşene indirir."""
     polygon = buffer_area(get_study_area())
+    use_snapshot(NETWORK_SNAPSHOT)
     # retain_all=True: "öncesi" sayıları hiçbir parça atılmadan raporlansın
     G = ox.graph_from_polygon(polygon, network_type="drive", retain_all=True)
     G = ox.projection.project_graph(G, to_crs=CRS_METRIC)
@@ -80,6 +94,7 @@ def load_or_build_network():
 
 def get_building_points(area):
     """İlçe sınırları içindeki (tamponsuz) binaların temsilî noktaları."""
+    use_snapshot(BUILDING_SNAPSHOT)
     features = ox.features.features_from_polygon(area, tags={"building": True})
     is_polygon = features.geom_type.isin(["Polygon", "MultiPolygon"])
     # Sabit sıralama: aynı veri + aynı tohum = aynı noktalar
@@ -101,25 +116,29 @@ def generate_points(building_points, seed=SEED, n=N_POINTS):
     return gpd.GeoDataFrame(records, geometry=list(depot) + list(chosen), crs=CRS_METRIC)
 
 
+def add_flags(points):
+    points["suspicious"] = points["snap_dist_m"] > SNAP_THRESHOLD_M
+    points["shared_node"] = points["node"].duplicated(keep=False)
+    return points
+
+
 def snap_points(G, points):
-    """Her noktayı en yakın düğüme eşleştirir (metrik koordinatlarla)."""
-    nodes = list(G.nodes)
-    xs = np.array([G.nodes[node]["x"] for node in nodes])
-    ys = np.array([G.nodes[node]["y"] for node in nodes])
-
-    matched, distances = [], []
-    for point in points.geometry:
-        d = np.hypot(xs - point.x, ys - point.y)
-        i = int(np.argmin(d))
-        matched.append(nodes[i])
-        distances.append(round(float(d[i]), 2))
-
+    """Eski yöntem (kıyas için): her noktayı en yakın düğüme eşleştirir."""
     result = points.copy()
-    result["node"] = matched
-    result["snap_dist_m"] = distances
-    result["suspicious"] = result["snap_dist_m"] > SNAP_THRESHOLD_M
-    result["shared_node"] = result["node"].duplicated(keep=False)
-    return result
+    result["node"], result["snap_dist_m"] = nearest_nodes(G, points)
+    return add_flags(result)
+
+
+def match_points(G, points):
+    """Noktaları en yakın uygun yol kenarına eşleştirir; (duraklı ağ, noktalar) döndürür.
+
+    `node` yalnızca döndürülen ağda geçerlidir. snap_dist_m: noktanın yoldaki durağa
+    uzaklığı; node_dist_m: eski yöntemdeki en yakın düğüme uzaklık.
+    """
+    result = match_edges(G, points)
+    result["node_dist_m"] = nearest_nodes(G, points)[1]
+    stops_graph, result["node"] = attach_points(G, result)
+    return stops_graph, add_flags(result)
 
 
 def print_report(points):
@@ -134,7 +153,7 @@ def print_report(points):
     for row in points[points["suspicious"]].itertuples():
         print(f"  nokta {row.point_id} ({row.osm_id}): {row.snap_dist_m:.1f} m")
     shared = points[points["shared_node"]]
-    print(f"Aynı düğümü paylaşan nokta: {len(shared)}")
+    print(f"Aynı durağı paylaşan nokta: {len(shared)}")
     for node, group in shared.groupby("node"):
         print(f"  düğüm {node}: noktalar {group['point_id'].tolist()}")
 
@@ -147,7 +166,7 @@ def main():
     stats = metadata["network"]
 
     building_points = get_building_points(get_study_area())
-    points = snap_points(G, generate_points(building_points))
+    _, points = match_points(G, generate_points(building_points))
     points.to_crs(CRS_GEO).to_file(OUTPUT_DIR / "delivery_points.geojson", driver="GeoJSON")
 
     metadata["packages"] = {
@@ -161,6 +180,7 @@ def main():
         "building_pool": len(building_points),
         "depot_lat_lon": [DEPOT_LAT, DEPOT_LON],
         "snap_threshold_m": SNAP_THRESHOLD_M,
+        "matching": "nearest_edge",
     }
     (OUTPUT_DIR / "run_metadata.json").write_text(
         json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8"
