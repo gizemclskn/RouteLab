@@ -9,17 +9,20 @@ from importlib.metadata import version
 import geopandas as gpd
 import networkx as nx
 import numpy as np
+import osmnx as ox
 import pandas as pd
 from shapely.geometry import LineString
 
+from matching import edge_line
 from network import (
     SNAP_THRESHOLD_M,
     generate_points,
     get_building_points,
     get_study_area,
-    snap_points,
+    match_points,
 )
 from routing import (
+    DATA_DIR,
     OUTPUT_DIR,
     TIME_LIMIT_S,
     best_edge,
@@ -58,13 +61,6 @@ def route_edges(G, tour, nodes):
         # İki durak aynı düğümdeyse yol tek düğümdür, ayak boş kalır
         legs.append([(u, v, best_edge(G, u, v)[1]) for u, v in zip(path[:-1], path[1:])])
     return legs
-
-
-def edge_line(G, u, v, data):
-    """Kenarın geometrisi; yoksa uç düğümler arasındaki doğru parçası."""
-    if "geometry" in data:
-        return data["geometry"]
-    return LineString([(G.nodes[u]["x"], G.nodes[u]["y"]), (G.nodes[v]["x"], G.nodes[v]["y"])])
 
 
 def route_line(G, legs):
@@ -187,11 +183,11 @@ def main():
 
 def compare_seeds():
     """Her tohum için yeni nokta kümesi üretip iki yöntemi karşılaştırır."""
-    G, _ = load_inputs()
+    base = ox.load_graphml(DATA_DIR / "network.graphml")
     pool = get_building_points(get_study_area())
     rows = []
     for seed in SEEDS:
-        points = snap_points(G, generate_points(pool, seed=seed))
+        G, points = match_points(base, generate_points(pool, seed=seed))
         matrix = to_int_matrix(build_distance_matrix(G, [int(n) for n in points["node"]]))
 
         start = time.perf_counter()

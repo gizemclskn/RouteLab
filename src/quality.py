@@ -4,10 +4,9 @@ import numpy as np
 import geopandas as gpd
 import osmnx as ox
 
-from network import OUTPUT_DIR, DATA_DIR
-
-# Karar (Bölüm 16): hızlı yol = motorway, trunk ve bunların _link türleri
-FAST_HIGHWAYS = {"motorway", "trunk", "motorway_link", "trunk_link"}
+from matching import FAST_HIGHWAYS
+from network import OUTPUT_DIR
+from routing import load_inputs
 
 
 def edge_distances(G, points):
@@ -45,8 +44,9 @@ def add_quality(G, points):
     """Noktalara kenar uzaklığı, fazla kayma ve düğüm yol sınıfı alanlarını ekler.
 
     points: metrik CRS, `node` ve `snap_dist_m` sütunlu (network.snap_points çıktısı).
-    snap_excess_m = snap_dist_m - edge_dist_m: noktanın düğüme, en yakın yola göre
-    ne kadar fazla kaydığı. Teoride >= 0'dır; kayan nokta farkı 0'a çekilir.
+    snap_excess_m = snap_dist_m - edge_dist_m: durağın, en yakın yola göre ne kadar
+    fazla uzakta olduğu. Kenar eşleştirmede yalnızca en yakın yolda durulamıyorsa
+    (matching.can_stop) 0'dan büyüktür. Kayan nokta farkı 0'a çekilir.
     """
     result = points.copy()
     result["edge_dist_m"] = np.round(edge_distances(G, result), 2)
@@ -62,7 +62,7 @@ def add_quality(G, points):
 def print_report(points):
     excess = points["snap_excess_m"]
     print(
-        f"Düğüm uzaklığı (m): medyan {points['snap_dist_m'].median():.1f}, "
+        f"Durak uzaklığı (m): medyan {points['snap_dist_m'].median():.1f}, "
         f"maks {points['snap_dist_m'].max():.1f}"
     )
     print(
@@ -77,13 +77,13 @@ def print_report(points):
 
 
 def main():
-    G = ox.load_graphml(DATA_DIR / "network.graphml")
+    G, _ = load_inputs()
     points = gpd.read_file(OUTPUT_DIR / "delivery_points.geojson").sort_values("point_id")
     metric = add_quality(G, points.to_crs(G.graph["crs"]))
 
     metric.to_crs(points.crs).to_file(OUTPUT_DIR / "delivery_points.geojson", driver="GeoJSON")
     columns = [
-        "point_id", "type", "osm_id", "node", "snap_dist_m", "edge_dist_m",
+        "point_id", "type", "osm_id", "node", "node_dist_m", "snap_dist_m", "edge_dist_m",
         "snap_excess_m", "node_highways", "node_is_fast",
     ]
     metric[columns].to_csv(OUTPUT_DIR / "match_quality.csv", index=False)

@@ -15,6 +15,9 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
+<script src="router.js"></script>
+<script src="places.js"></script>
+<script src="solver.js"></script>
 <style>
   :root { --bg:#0a0f1a; --panel:rgba(14,21,35,.86); --ink:#e8eef8; --muted:#8fa0bb; --line:rgba(148,170,210,.18); --nn:#ff9f43; --or:#2ee6c5; }
   * { box-sizing: border-box; }
@@ -31,16 +34,45 @@
   button[aria-pressed=true] { border-color: var(--or); color: var(--or); }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   header .row { flex-wrap: nowrap; } header select { flex: 1; min-width: 0; } header button { white-space: nowrap; }
-  .live { top: 172px; left: 16px; width: 364px; padding: 6px 16px 12px; }
-  .courier { padding: 10px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
-  .courier label { display: flex; align-items: center; gap: 8px; color: var(--muted); }
-  .courier strong { display: block; font-size: 30px; letter-spacing: -.03em; line-height: 1.25; }
+  .live { top: 200px; left: 16px; width: 364px; padding: 6px 16px 12px; max-height: calc(100vh - 334px); overflow-y: auto; }
+  .courier { padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .courier .head { display: flex; align-items: center; gap: 8px; }
+  .courier .head .remove { flex: none; padding: 3px 9px; color: #ff8fa3; }
+  .courier .head button:not(.remove) { flex: 1; min-width: 0; text-align: left; border: 0; background: none; padding: 2px 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .courier.active .head button { color: var(--ink); font-weight: 700; }
+
+  .choice { margin-bottom: 8px; } .choice button { flex: 1; padding: 7px 4px; }
+  #own-bar { padding: 8px 0; margin: 0; flex-wrap: nowrap; } #own-bar select { flex: 1; min-width: 0; }
+  .small { padding: 3px 9px; font-size: 12px; }
+  .danger { color: #ff8fa3; }
+  button:disabled { opacity: .4; cursor: default; }
+  :focus-visible { outline: 2px solid var(--or); outline-offset: 2px; }
+  .courier strong { display: block; font-size: 24px; letter-spacing: -.03em; line-height: 1.25; }
   .courier small { color: var(--muted); }
   .track { height: 5px; border-radius: 9px; background: var(--line); margin-top: 6px; overflow: hidden; }
   .track i { display: block; height: 100%; width: 0; }
   .dot { width: 10px; height: 10px; border-radius: 50%; }
   .summary { padding-top: 10px; color: var(--muted); }
-  .summary b { color: var(--or); font-size: 18px; }
+  .summary b { color: var(--or); }
+  .live > .row { margin-top: 12px; }
+  .editor input[type=text], .editor select { width: 100%; }
+  input[type=text], input[type=number] { font: inherit; color: var(--ink); background: rgba(148,170,210,.12); border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; }
+  #place-form { display: flex; gap: 6px; } #place-form input { flex: 1; min-width: 0; }
+  .results { list-style: none; margin: 6px 0; padding: 0; }
+  .results button { width: 100%; text-align: left; margin-top: 4px; }
+  .results small { display: block; color: var(--muted); } .results .warn { color: #ffd43b; }
+  .best { border: 1px solid var(--or); border-radius: 12px; padding: 10px 12px; margin: 8px 0; }
+  .best b { color: var(--or); } .best p { margin: 4px 0 8px; }
+  details { border-bottom: 1px solid var(--line); padding: 7px 0; }
+  summary { display: flex; gap: 8px; cursor: pointer; } summary::before { content: "▸"; color: var(--muted); } details[open] summary::before { content: "▾"; }
+  summary span:first-of-type { flex: 1; } summary .win { color: var(--or); font-weight: 700; }
+  details p { margin: 6px 0; font-size: 13px; }
+  .stops { list-style: none; margin: 8px 0; padding: 0; }
+  .stops li { display: flex; align-items: center; gap: 6px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+  .stops span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .stops input { width: 52px; padding: 3px 6px; }
+  #toast { left: 50%; transform: translateX(-50%); bottom: 132px; padding: 10px 14px; display: flex; gap: 12px; align-items: center; z-index: 5; }
+  .picking .maplibregl-canvas { cursor: crosshair; }
   aside { top: 16px; right: 16px; bottom: 116px; width: 360px; overflow-y: auto; }
   nav { display: flex; position: sticky; top: 0; background: #0e1523; border-bottom: 1px solid var(--line); border-radius: 16px 16px 0 0; }
   nav button { flex: 1; border: 0; border-radius: 0; background: none; border-bottom: 2px solid transparent; color: var(--muted); }
@@ -66,6 +98,8 @@
     #map { position: relative; height: 62vh; }
     .card { position: static; width: auto; margin: 10px; }
     aside { overflow: visible; }
+    .live { max-height: none; }
+    #toast { position: fixed; left: 10px; right: 10px; bottom: 10px; transform: none; margin: 0; }
   }
 </style>
 </head>
@@ -73,24 +107,22 @@
 <div id="map"></div>
 <header class="card">
   <h1>RouteLab</h1>
-  <p>Kadıköy–Üsküdar yol ağında rota simülasyonu</p>
+  <p>Hazır durakları izleyin ya da kendi rotanızı kurun</p>
+  <div class="row choice" role="group" aria-label="Rota kaynağı">
+    <button data-scenario="synthetic" aria-pressed="true">Sentetik</button><button data-scenario="pharmacy" aria-pressed="false">Eczaneler</button><button data-scenario="own" aria-pressed="false">Kendi rotam</button>
+  </div>
   <div class="row">
-    <select id="scenario" aria-label="Durak verisi"></select>
     <button id="tilt" aria-pressed="true">3B</button>
     <button id="follow" aria-pressed="false">Aracı takip et</button>
   </div>
 </header>
 <div class="card live">
-  <div class="courier" data-m="ortools">
-    <label><input type="checkbox" id="show-ortools" checked><span class="dot" style="background:var(--or)"></span>OR-Tools</label>
-    <strong id="km-ortools">–</strong><small id="info-ortools"></small><div class="track"><i id="bar-ortools" style="background:var(--or)"></i></div>
-  </div>
-  <div class="courier" data-m="nearest_neighbor">
-    <label><input type="checkbox" id="show-nearest_neighbor" checked><span class="dot" style="background:var(--nn)"></span>En yakın komşu</label>
-    <strong id="km-nearest_neighbor">–</strong><small id="info-nearest_neighbor"></small><div class="track"><i id="bar-nearest_neighbor" style="background:var(--nn)"></i></div>
-  </div>
-  <div class="summary">OR-Tools turu <b id="diff">–</b> daha kısa · <span id="count">–</span> durak</div>
+  <div class="row" id="own-bar" hidden><select id="own-route" aria-label="Kayıtlı rotalarım"></select><button class="small" id="new">+ Yeni</button><button class="small danger" id="delete">Sil</button></div>
+  <div id="routes"></div>
+  <div class="summary" id="summary"></div>
+  <div class="row"><button class="small" id="copy">Kendi rotama kopyala</button><button class="small" id="restore" hidden>Silinen rotaları geri getir</button></div>
 </div>
+<div class="card" id="toast" role="status" hidden><span id="toast-text"></span><button class="small" id="undo">Geri al</button></div>
 <div class="card player">
   <button id="play">Oynat</button><button id="prev">Önceki durak</button><button id="next">Sonraki durak</button>
   <input type="range" id="step" min="0" max="1000" value="0" aria-label="Kat edilen mesafe">
@@ -104,12 +136,16 @@
     <button role="tab" data-tab="quality" aria-selected="false">Veri</button>
   </nav>
   <section id="route">
-    <h2><label for="method">İzlenen rota</label></h2>
-    <select id="method"><option value="ortools">OR-Tools</option><option value="nearest_neighbor">En yakın komşu</option></select>
-    <h2>En uzun beş ayak</h2>
+    <h2>Seçili rota: <span id="active-name">–</span></h2>
+    <div id="editor" class="editor" hidden></div>
+    <div id="compare"></div>
+    <div id="stop-list" class="editor" hidden></div>
+    <h2>En uzun ayaklar</h2>
     <table><tbody class="click" id="legs"></tbody></table>
     <p class="note">Satıra tıklayınca ayak haritada açılır.</p>
-    <p class="note">Simülasyonda iki araç aynı sabit hızla ilerler. Trafik ve seyahat süresi modellenmez; canlı konum verisi değildir.</p>
+    <p class="note">Simülasyonda bütün araçlar aynı sabit hızla ilerler. Trafik ve seyahat süresi modellenmez; canlı konum verisi değildir.</p>
+    <p class="note">Kesikli çizgi, binayı aracın durduğu yol noktasına bağlar; rota uzunluğuna dahil değildir.</p>
+    <p class="note">Kendi rotalarınız yalnızca bu tarayıcıda saklanır.</p>
   </section>
   <section id="analysis" hidden></section>
   <section id="quality" hidden></section>
@@ -117,7 +153,10 @@
 
 <script>
 const COLORS = { nearest_neighbor: "#ff9f43", ortools: "#2ee6c5" };
-const METHODS = Object.keys(COLORS);
+const NAMES = { ortools: "OR-Tools", nearest_neighbor: "En yakın komşu" };
+const METHODS = Object.keys(NAMES);
+const OWN = "own", MINE = "mine", OWN_COLOR = "#b388ff";
+const MAX_SNAP_M = 1000; // yola bundan uzak tıklama çalışma alanı dışı sayılır
 const $ = (id) => document.getElementById(id);
 const num = (v, d = 1) => Number(v).toLocaleString("tr-TR", { minimumFractionDigits: d, maximumFractionDigits: d });
 const km = (m) => num(m / 1000, 2) + " km";
@@ -131,11 +170,87 @@ const map = new maplibregl.Map({
 });
 
 let data, extra = {}, dist = 0, frame = null, last = 0, ready = false, focus = null, lines = {};
-const vehicles = {};
-const scenario = () => data[$("scenario").value];
-const route = () => scenario().routes[$("method").value];
-const names = () => new Map(scenario().stops.map((s) => [s.id, s.name]));
-const total = () => Math.max(...METHODS.map((m) => lines[m].total));
+let list = [], active = null, picking = false, router = null, routerLoad = null, undoState = null, toastTimer = null;
+let mode = "synthetic"; // synthetic | pharmacy | own: birbirinin alternatifi üç kaynak
+const vehicles = {}, shown = {};
+const isOwn = () => mode === OWN;
+const find = (id) => list.find((r) => r.id === id);
+const route = () => find(active);
+const total = () => Math.max(0, ...list.map((r) => lines[r.id].total));
+
+// --- Tarayıcıda saklananlar: hidden = silinen hazır rotalar, own = kullanıcının rotaları (ilk durak başlangıçtır)
+const STORE = "routelab-v2", OLD_STORE = "routelab-rotalar-v1";
+let saved = { hidden: {}, own: [], current: null };
+function loadSaved() {
+  const read = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
+  const now = read(STORE), old = read(OLD_STORE);
+  if (now?.hidden && Array.isArray(now.own)) { saved = now; return; }
+  // Önceki sürümde hazır durakların üstüne eklenen rotalar "Kendi rotam"a taşınır
+  for (const key of ["synthetic", "pharmacy"]) {
+    const m = old?.[key];
+    if (!m || ![m.hidden, m.custom, m.stops].every(Array.isArray)) continue;
+    const byId = new Map([...data[key].stops, ...m.stops].map((s) => [s.id, s]));
+    m.custom.forEach((r) => addOwn(r.name, r.tour.slice(0, -1).map((id) => byId.get(id)).filter(Boolean)));
+  }
+}
+function save() {
+  try { localStorage.setItem(STORE, JSON.stringify(saved)); }
+  catch { toast("Tarayıcı depolamaya izin vermiyor; değişiklikler sayfa kapanınca kaybolur."); }
+}
+const newId = () => "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const ownRoute = () => saved.own.find((r) => r.id === saved.current) ?? saved.own[0];
+function addOwn(name, places) {
+  const taken = saved.own.map((r) => r.name);
+  let unique = name;
+  for (let i = 2; taken.includes(unique); i++) unique = `${name} ${i}`;
+  const added = { id: newId(), name: unique, stops: places.map(({ name, lat, lon, road }) => ({ name, lat, lon, road })) };
+  saved.own.push(added);
+  saved.current = added.id;
+}
+// Kendi rotasında durak kimliği sıradaki yeridir; 0 başlangıç ve bitiştir.
+const stops = () => (isOwn() ? (ownRoute()?.stops ?? []).map((s, i) => ({ ...s, id: i })) : data[mode].stops);
+const stopById = () => new Map(stops().map((s) => [s.id, s]));
+const names = () => new Map(stops().map((s) => [s.id, s.name]));
+
+// Yol ağı (1 MB) yalnızca kullanıcı rota eklediğinde ya da düzenlediğinde iner.
+function loadRouter() {
+  routerLoad ??= get("web_network.json").then((raw) => (router = createRouter(raw))).catch((e) => { routerLoad = null; throw e; });
+  return routerLoad;
+}
+const matches = new Map(), legCache = new Map();
+function matchOf(stop) {
+  const key = stop.lat + "," + stop.lon;
+  if (!matches.has(key)) matches.set(key, router.match(stop.lat, stop.lon));
+  return matches.get(key);
+}
+function legBetween(a, b) {
+  const key = [a.lat, a.lon, b.lat, b.lon].join();
+  if (!legCache.has(key)) legCache.set(key, router.leg(matchOf(a), matchOf(b)));
+  return { from: a.id, to: b.id, ...legCache.get(key) };
+}
+
+// Gösterilecek rotalar: hazır senaryoda kayıtlı iki rota; kendi rotasında kullanıcının sırası ve aynı duraklar için hesaplananlar
+function rebuild() {
+  if (isOwn()) {
+    const byId = stopById(), rows = currentAnalysis()?.rows;
+    const build = (id, name, color, tour) => {
+      const legs = tour.slice(1).map((to, i) => legBetween(byId.get(tour[i]), byId.get(to)));
+      return { id, name, color, tour, legs, cost_m: legs.reduce((sum, l) => sum + l.length_m, 0) };
+    };
+    list = byId.size && router ? [build(MINE, "Kendi sıram", OWN_COLOR, [...byId.keys(), 0])] : [];
+    METHODS.forEach((id) => { const x = rows?.find((row) => row.id === (id === "ortools" ? id : "nearest")); if (x) list.push(build(id, NAMES[id], COLORS[id], x.tour)); });
+  } else {
+    const hidden = saved.hidden[mode] ?? [];
+    list = METHODS.filter((id) => !hidden.includes(id)).map((id) => ({ id, name: NAMES[id], color: COLORS[id], ...data[mode].routes[id] }));
+  }
+  lines = Object.fromEntries(list.map((r) => [r.id, prepare(r)]));
+  if (!find(active)) active = list[0]?.id ?? null;
+}
+// Rotalar değişince: kaydet, yeniden hesapla, her yeri çiz.
+function changed() { save(); stop(); dist = 0; focus = null; preview = null; rebuild(); draw(); }
+function draw() { cards(); editor(); analyze(); longest(); if (extra.comparison) panels(); render(); }
+// Arka planda hesap bitince: yazı kutusuna ve oynatmaya dokunmadan sonuçları göster.
+function refresh() { rebuild(); cards(); analyze(); longest(); render(); }
 
 const meters = ([lat1, lon1], [lat2, lon2]) => Math.hypot((lat2 - lat1) * 111320, (lon2 - lon1) * 111320 * Math.cos((lat1 * Math.PI) / 180));
 
@@ -178,20 +293,40 @@ function setupLayers() {
     map.addLayer({ id, type: "line", source: id, layout: { "line-cap": "round", "line-join": "round" },
       paint: { "line-color": color, "line-width": width, "line-opacity": opacity } });
   };
-  METHODS.forEach((m) => { add("plan-" + m, COLORS[m], 2, 0.3); add("glow-" + m, COLORS[m], 14, 0.25); add("done-" + m, COLORS[m], 4, 1); });
+  add("plan", ["get", "color"], ["get", "width"], ["get", "opacity"]);
+  add("glow", ["get", "color"], 14, 0.25);
+  add("done", ["get", "color"], 4, 1);
   add("focus", "#ff4d6d", 7, 1);
+  add("preview", "#ffffff", 4, 0.95);
+  map.setPaintProperty("preview", "line-dasharray", [2, 1.5]);
+  // Bina ile yoldaki durak arasındaki bağlantı (araç rotasına dahil değildir)
+  map.addSource("access", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  map.addLayer({ id: "access", type: "line", source: "access", paint: { "line-color": "#fff", "line-width": 2, "line-opacity": 0.8, "line-dasharray": [1.5, 1.5] } });
   map.addSource("stops", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
   map.addLayer({ id: "stops", type: "circle", source: "stops", paint: {
     "circle-radius": ["case", ["==", ["get", "id"], 0], 9, 5], "circle-color": ["get", "fill"],
     "circle-stroke-color": "#fff", "circle-stroke-width": 2, "circle-pitch-alignment": "map" } });
+  map.addLayer({ id: "order", type: "symbol", source: "stops", filter: ["has", "order"], layout: {
+    "text-field": ["get", "order"], "text-font": ["Noto Sans Regular"], "text-size": 13, "text-offset": [0, -1.2], "text-allow-overlap": true },
+    paint: { "text-color": "#fff", "text-halo-color": "#0a0f1a", "text-halo-width": 2 } });
   const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false });
   map.on("mouseenter", "stops", (e) => popup.setLngLat(e.features[0].geometry.coordinates).setText(e.features[0].properties.name).addTo(map));
   map.on("mouseleave", "stops", () => popup.remove());
-  METHODS.forEach((m) => {
-    const el = document.createElement("div");
-    el.className = "vehicle"; el.style.color = COLORS[m];
-    vehicles[m] = new maplibregl.Marker({ element: el }).setLngLat([29.0496, 41.0091]).addTo(map);
+  map.on("click", (e) => {
+    if (!picking) return;
+    const near = [[e.point.x - 7, e.point.y - 7], [e.point.x + 7, e.point.y + 7]];
+    const hit = map.queryRenderedFeatures(near, { layers: ["stops"] })[0];
+    if (hit) toast(`${hit.properties.name} zaten rotada.`); else withRouter(() => addPlace(e.lngLat.lat, e.lngLat.lng));
   });
+}
+
+function vehicle(r) {
+  if (!vehicles[r.id]) {
+    const el = document.createElement("div");
+    el.className = "vehicle"; el.style.color = r.color; el.style.pointerEvents = "none";
+    vehicles[r.id] = new maplibregl.Marker({ element: el }).setLngLat([29.0496, 41.0091]).addTo(map);
+  }
+  return vehicles[r.id];
 }
 
 const fit = (coords, maxZoom = 15) => {
@@ -200,38 +335,342 @@ const fit = (coords, maxZoom = 15) => {
   map.fitBounds(b, { padding: wide ? { top: 40, bottom: 130, left: 400, right: 400 } : 30, pitch: map.getPitch(), bearing: map.getBearing(), maxZoom });
 };
 
+const isShown = (id) => shown[id] !== false;
+const collection = (features) => ({ type: "FeatureCollection", features });
+
 function render() {
-  const active = $("method").value, followed = lines[active], name = names();
-  const visited = {};
-  METHODS.forEach((m) => {
-    const l = lines[m], shown = $("show-" + m).checked, d = Math.min(dist, l.total);
-    const done = upTo(l, d);
-    visited[m] = new Set(scenario().routes[m].tour.filter((_, i) => l.ends[i] <= d + 0.5));
-    $("km-" + m).textContent = km(d);
-    const count = l.ends.slice(1, -1).filter((e) => e <= d + 0.5).length;
-    $("info-" + m).textContent = `${count}/${scenario().stops.length - 1} durak · toplam tur ${km(l.total)}` + (dist >= l.total ? " · depoya döndü" : "");
-    $("bar-" + m).style.width = (100 * d) / l.total + "%";
+  const current = route(), name = names(), visited = new Set();
+  const plan = [], done = [];
+  list.forEach((r) => {
+    const l = lines[r.id], d = Math.min(dist, l.total), path = upTo(l, d);
+    if (r.id === active) r.tour.forEach((id, i) => { if (l.ends[i] <= d + 0.5) visited.add(id); });
+    const start = isOwn() ? 1 : 0; // kendi rotasında başlangıç da kullanıcının durağıdır
+    const count = l.ends.slice(1, -1).filter((e) => e <= d + 0.5).length + start, all = r.tour.length - 2 + start;
+    const el = $("routes").querySelector(`[data-id="${r.id}"]`);
+    el.querySelector("strong").textContent = km(dist && dist < l.total ? d : r.cost_m);
+    el.querySelector("small").textContent = dist ? `${count}/${all} durak · toplam tur ${km(r.cost_m)}` + (dist >= l.total ? " · başlangıca döndü" : "") : `toplam tur · ${all} durak`;
+    el.querySelector(".track i").style.width = (l.total ? (100 * d) / l.total : 0) + "%";
     if (!ready) return;
-    map.getSource("plan-" + m).setData(line(shown ? l.pts : []));
-    map.getSource("glow-" + m).setData(line(shown ? done : []));
-    map.getSource("done-" + m).setData(line(shown ? done : []));
-    vehicles[m].setLngLat(done.at(-1));
-    vehicles[m].getElement().style.display = shown ? "" : "none";
+    const main = isOwn() && r.id === active;
+    if (isShown(r.id)) {
+      plan.push({ ...line(l.pts), properties: { color: r.color, width: main ? 4 : 2, opacity: dist ? 0.3 : main ? 0.9 : 0.6 } });
+      if (dist) done.push({ ...line(path), properties: { color: r.color } });
+    }
+    vehicle(r).setLngLat(path.at(-1));
+    vehicle(r).getElement().style.display = isShown(r.id) && total() ? "" : "none";
   });
   if (ready) {
-    map.getSource("focus").setData(line(focus === null ? [] : route().legs[focus].path.map(([lat, lon]) => [lon, lat])));
-    map.getSource("stops").setData({ type: "FeatureCollection", features: scenario().stops.map((s) => ({
-      type: "Feature", geometry: { type: "Point", coordinates: [s.lon, s.lat] },
-      properties: { id: s.id, name: s.name, fill: s.id === 0 ? "#ffffff" : dist && visited[active].has(s.id) ? COLORS[active] : "#1b2742" } })) });
-    if ($("follow").getAttribute("aria-pressed") === "true" && frame) map.jumpTo({ center: upTo(followed, Math.min(dist, followed.total)).at(-1) });
+    Object.keys(vehicles).filter((id) => !find(id)).forEach((id) => { vehicles[id].remove(); delete vehicles[id]; });
+    map.getSource("plan").setData(collection(plan));
+    map.getSource("glow").setData(collection(done));
+    map.getSource("done").setData(collection(done));
+    const shownRow = preview && currentAnalysis()?.rows?.find((x) => x.id === preview), byId = shownRow && stopById();
+    map.getSource("preview").setData(line(!shownRow ? [] : shownRow.tour.slice(1).flatMap((id, i) => legBetween(byId.get(shownRow.tour[i]), byId.get(id)).path.map(([lat, lon]) => [lon, lat]))));
+    map.getSource("focus").setData(line(focus === null ? [] : current.legs[focus].path.map(([lat, lon]) => [lon, lat])));
+    map.getSource("access").setData(collection(stops().filter((s) => s.road).map((s) => line([[s.lon, s.lat], [s.road[1], s.road[0]]]))));
+    map.getSource("stops").setData(collection(stops().map((s) => {
+      const order = isOwn() && current ? current.tour.indexOf(s.id) : -1;
+      const filled = dist && visited.has(s.id);
+      return { type: "Feature", geometry: { type: "Point", coordinates: [s.lon, s.lat] },
+        properties: { id: s.id, name: s.name, fill: s.id === 0 ? "#ffffff" : filled ? current.color : "#1b2742", ...(order >= 0 && { order: String(order + 1) }) } };
+    })));
+    if (current && $("follow").getAttribute("aria-pressed") === "true" && frame) map.jumpTo({ center: upTo(lines[active], Math.min(dist, lines[active].total)).at(-1) });
   }
-  $("step").value = Math.round((1000 * dist) / total());
-  const i = followed.ends.findIndex((e) => e > dist + 0.5) - 1;
-  const leg = i >= 0 ? route().legs[i] : null;
-  $("status").textContent = !dist ? "Depodan çıkış. Oynat ile iki aracı aynı anda başlatın."
-    : leg ? `Ayak ${i + 1}/${route().legs.length}: ${name.get(leg.from)} → ${name.get(leg.to)} (${km(leg.length_m)})`
-    : "İzlenen araç depoya döndü.";
+  $("step").value = total() ? Math.round((1000 * dist) / total()) : 0;
+  ["play", "prev", "next", "step"].forEach((id) => ($(id).disabled = !total()));
+  if (!current) { $("status").textContent = isOwn() ? "Adres yazarak ya da haritaya tıklayarak ilk durağı ekleyin; rota orada başlar ve biter." : "Haritada rota yok. Silinen rotaları geri getirin."; return; }
+  if (picking || !total()) { $("status").textContent = picking ? "Haritaya tıklayarak durak ekleyin." : "Rotayı görmek için bir durak daha ekleyin."; return; }
+  const i = lines[active].ends.findIndex((e) => e > dist + 0.5) - 1;
+  const leg = i >= 0 ? current.legs[i] : null;
+  $("status").textContent = !dist ? "Oynat ile araçları aynı anda başlatın."
+    : leg ? `Ayak ${i + 1}/${current.legs.length}: ${name.get(leg.from)} → ${name.get(leg.to)} (${km(leg.length_m)})`
+    : "Seçili araç başlangıca döndü.";
 }
+
+function cards() {
+  const own = isOwn();
+  $("routes").innerHTML = list.map((r) => `<div class="courier${r.id === active ? " active" : ""}" data-id="${r.id}">
+    <div class="head"><input type="checkbox" data-act="show" aria-label="${esc(r.name)} haritada görünsün"${isShown(r.id) ? " checked" : ""}><span class="dot" style="background:${r.color}"></span><button data-act="select" aria-pressed="${r.id === active}">${esc(r.name)}</button>${own ? "" : '<button class="small danger remove" data-act="delete">Sil</button>'}</div>
+    <strong></strong><small></small><div class="track"><i style="background:${r.color}"></i></div></div>`).join("")
+    + (own && stops().length > 2 ? METHODS.filter((id) => !find(id)).map((id) => `<div class="courier"><div class="head"><span class="dot" style="background:${COLORS[id]}"></span><span class="note">${NAMES[id]}: ${id === "ortools" && ortoolsFailed ? "bu tarayıcıda çalıştırılamadı" : "hesaplanıyor…"}</span></div></div>`).join("") : "");
+  $("own-bar").hidden = !own;
+  $("own-route").innerHTML = saved.own.map((r) => `<option value="${esc(r.id)}"${r === ownRoute() ? " selected" : ""}>${esc(r.name)}</option>`).join("");
+  $("copy").hidden = own || !list.length;
+  $("restore").hidden = own || !saved.hidden[mode]?.length;
+  $("active-name").textContent = route()?.name ?? "–";
+  document.body.classList.toggle("picking", picking);
+  document.querySelectorAll("[data-scenario]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.scenario === mode));
+
+  // Yalnızca aynı durakları gezen rotalar kıyaslanır
+  const a = route(), key = (r) => [...new Set(r.tour)].map(String).sort().join();
+  const rival = a && list.filter((r) => r !== a && r.tour.length > 2 && key(r) === key(a)).sort((p, q) => p.cost_m - q.cost_m)[0];
+  $("summary").innerHTML = !a ? "" : !rival ? (own && stops().length < 3 ? "Karşılaştırma için en az üç durak ekleyin (ilki başlangıç)." : "")
+    : Math.abs(a.cost_m - rival.cost_m) < 1 ? `${esc(a.name)} ile ${esc(rival.name)} aynı uzunlukta.`
+    : `Aynı duraklarda ${esc(a.name)}, ${esc(rival.name)} rotasından <b>%${num((100 * Math.abs(rival.cost_m - a.cost_m)) / rival.cost_m)}</b> daha ${a.cost_m < rival.cost_m ? "kısa" : "uzun"}.`;
+}
+
+// --- Kendi rotasını kurma ---
+function editor() {
+  const box = $("editor"), listBox = $("stop-list"), r = isOwn() && ownRoute();
+  box.hidden = listBox.hidden = !r;
+  if (!r || search.route !== r.id) search = { route: r?.id, text: "", note: "", results: [] };
+  if (!r) { box.innerHTML = listBox.innerHTML = ""; return; }
+  const n = r.stops.length;
+  box.innerHTML = `<h2><label for="place">Durak ekle</label></h2>
+    <form id="place-form"><input type="text" id="place" value="${esc(search.text)}" placeholder="Adres, yer adı ya da koordinat" aria-describedby="place-note" autocomplete="off"><button>Ara</button></form>
+    <p class="note" id="place-note" role="status">${esc(search.note)}</p>
+    <ul class="results">${search.results.map((p, i) => `<li><button type="button" data-act="place" data-i="${i}">${esc(p.name)}<small>${esc(p.detail)}</small>${p.approximate ? '<small class="warn">Kapı numarası bulunamadı, konum yaklaşık</small>' : ""}</button></li>`).join("")}</ul>
+    <button class="small" data-act="pick" aria-pressed="${picking}">${picking ? "Haritadan eklemeyi bitir" : "Haritadan ekle"}</button>
+    <p class="note">Google Haritalar bağlantısı ya da koordinat (41.0091, 29.0496) da yapıştırabilirsiniz. Yazdığınız adres, aranmak üzere OpenStreetMap'in Nominatim servisine gönderilir.</p>`;
+  listBox.innerHTML = `<h2>Kendi sıram (${n} durak)</h2>${n ? '<p class="note">Rota 1. durakta başlar ve orada biter.</p>' : ""}
+    <ol class="stops">${r.stops.map((s, i) => `<li data-i="${i}"><input type="number" min="1" max="${n}" value="${i + 1}" aria-label="${esc(s.name)} sırası"><span title="${esc(s.name)}">${esc(s.name)}</span><button class="small" data-act="up" aria-label="Yukarı taşı"${i ? "" : " disabled"}>↑</button><button class="small" data-act="down" aria-label="Aşağı taşı"${i < n - 1 ? "" : " disabled"}>↓</button><button class="small danger" data-act="remove" aria-label="Durağı çıkar">✕</button></li>`).join("")}</ol>
+    <h2><label for="route-name">Rota adı</label></h2><input type="text" id="route-name" maxlength="60" value="${esc(r.name)}">`;
+}
+function moveStop(from, to, act) {
+  const places = ownRoute().stops, [place] = places.splice(from, 1);
+  to = Math.max(0, Math.min(places.length, to));
+  places.splice(to, 0, place);
+  changed();
+  const row = $("stop-list").querySelector(`li[data-i="${to}"]`);
+  (row.querySelector(`[data-act="${act}"]:not(:disabled)`) ?? row.querySelector("input")).focus();
+}
+
+// --- Adres, koordinat ya da harita bağlantısıyla durak ekleme ---
+let search = { route: null, text: "", note: "", results: [] }, lastSearch = 0;
+const SEARCH_HINT = "Mahalle ya da ilçe ekleyerek veya haritadan seçerek deneyin.";
+function showSearch(update) {
+  Object.assign(search, update); editor();
+  $("place").focus();
+}
+async function findPlace(text) {
+  const place = parsePlace(text);
+  if (!place) return showSearch({ text: "", note: "Bir adres, yer adı ya da koordinat yazın.", results: [] });
+  if (place.error) return showSearch({ text, note: place.error, results: [] });
+  if (!place.query) return addFound(place, text);
+  showSearch({ text, note: "Aranıyor…", results: [] });
+  const request = (search.request = {});
+  try {
+    // Nominatim kuralı: saniyede en çok bir istek
+    await new Promise((done) => setTimeout(done, Math.max(0, lastSearch + 1100 - Date.now())));
+    if (search.request !== request) return;
+    lastSearch = Date.now();
+    const res = await fetch(searchUrl(place.query, router.bounds), { signal: AbortSignal.timeout(15000) });
+    if (!res.ok) throw new Error(res.status);
+    const found = (await res.json()).map((item) => toResult(item, place.query));
+    if (!isOwn() || search.request !== request) return;
+    const seen = new Set(), results = found.filter((p) => !seen.has(p.name + p.detail) && seen.add(p.name + p.detail));
+    showSearch({ results, note: results.length ? "Eklemek istediğinizi seçin:" : `Kadıköy–Üsküdar çevresinde sonuç bulunamadı. ${SEARCH_HINT}` });
+  } catch {
+    if (isOwn() && search.request === request) showSearch({ note: "Adres araması şu anda çalışmıyor. Biraz sonra yeniden deneyin ya da haritadan seçin." });
+  }
+}
+function addFound(place, text = search.text) {
+  if (!addPlace(place.lat, place.lon, place.name)) return showSearch({ text, note: "Bu konum yol ağının dışında; Kadıköy–Üsküdar içinde bir yer seçin.", results: [] });
+  showSearch({ text: "", note: `${stops().at(-1).name} eklendi.`, results: [] });
+  if (ready) map.easeTo({ center: [place.lon, place.lat], zoom: Math.max(map.getZoom(), 15) });
+}
+
+function addPlace(lat, lon, label) {
+  const place = { lat: +lat.toFixed(6), lon: +lon.toFixed(6) }, m = matchOf(place);
+  if (m.dist > MAX_SNAP_M) { toast("Burası yol ağının dışında; Kadıköy–Üsküdar içinde bir yer seçin."); return false; }
+  const base = label || m.name || "Yeni durak", taken = new Set(stops().map((s) => s.name));
+  let name = base;
+  for (let i = 2; taken.has(name); i++) name = `${base} (${i})`;
+  ownRoute().stops.push({ name, ...place, road: m.road });
+  changed();
+  if (m.dist > 100) toast(`Durak eklendi, ancak en yakın uygun yol ${num(m.dist, 0)} m uzakta.`);
+  return true;
+}
+
+// --- Yaklaşımların karşılaştırılması ---
+const APPROACHES = {
+  exact: ["Kesin çözüm", "Bütün olası sıraları hesaba katar (Held-Karp). Bulduğu tur bu yol ağında kanıtlı en kısa turdur; yalnızca az duraklı rotalarda çalışır."],
+  iterated: ["Yinelemeli arama", "Bulduğu en iyi turun parçalarının yerini binlerce kez rastgele değiştirip yeniden kısaltır. En kısa olduğu kanıtlı değildir."],
+  ortools: ["OR-Tools", "Google'ın rota çözücüsü (PATH_CHEAPEST_ARC + GUIDED_LOCAL_SEARCH). Süre sınırı içinde bulduğu en iyi turu verir; en kısa olduğu kanıtlı değildir."],
+  multi_start: ["Çok başlangıçlı arama", "Her durağı ilk durak yaparak ayrı turlar kurar, durakları taşıyıp parçaları ters çevirerek kısaltır ve en iyisini alır."],
+  two_opt: ["En yakın komşu + 2-opt", "En yakın komşu turunu, parçalarını ters çevirerek kısaltır."],
+  insertion: ["En ucuz ekleme", "Her adımda, turu en az uzatan durağı en uygun yerine koyar."],
+  nearest: ["En yakın komşu", "Her adımda en yakın durağa gider. Hızlıdır ama uzak durakları sona bırakabilir."],
+};
+const RANKS = Object.keys(APPROACHES);
+const solved = new Map(), pending = new Set();
+let worker = null, preview = null, opened = new Set(), analyzeTimer = null, wanted = null;
+
+function solve(key, matrix) {
+  if (solved.has(key) || pending.has(key)) return;
+  pending.add(key);
+  const finish = (results) => { pending.delete(key); solved.set(key, results); refresh(); };
+  const direct = () => setTimeout(() => finish(solver.solveAll(matrix)), 0);
+  if (worker === null) {
+    try { worker = new Worker("solver.js"); worker.jobs = new Map(); } catch { worker = false; }
+    if (worker) {
+      worker.onmessage = (e) => { const job = worker.jobs.get(e.data.id); worker.jobs.delete(e.data.id); job.finish(e.data.results); };
+      worker.onerror = () => { const jobs = [...worker.jobs.values()]; worker = false; jobs.forEach((job) => job.direct()); };
+    }
+  }
+  if (!worker) return direct();
+  worker.jobs.set(key, { finish, direct });
+  worker.postMessage({ id: key, matrix });
+}
+
+// Gerçek OR-Tools (yaklaşık 10 MB) yalnızca kendi rotasında ilk kez gerektiğinde iner.
+const ortools = new Map();
+let ortoolsWorker = null, ortoolsFailed = false, ortoolsRunning = null, ortoolsNext = null;
+function solveWithOrtools(key, matrix) {
+  if (ortools.has(key) || ortoolsRunning === key || ortoolsFailed) return;
+  if (ortoolsRunning) { ortoolsNext = { key, matrix }; return; } // hesap sürerken yalnızca en son durak kümesi bekletilir
+  const fail = (error) => {
+    console.warn("OR-Tools çalıştırılamadı:", error);
+    ortoolsFailed = true; ortoolsRunning = ortoolsNext = null;
+    if (isOwn()) refresh();
+  };
+  if (!ortoolsWorker) {
+    try { ortoolsWorker = new Worker("ortools.js", { type: "module" }); } catch (error) { return fail(error); }
+    ortoolsWorker.onerror = (e) => fail(e.message);
+    ortoolsWorker.onmessage = ({ data: { key: done, result, error } }) => {
+      if (error) return fail(error);
+      ortools.set(done, result); ortoolsRunning = null;
+      const next = ortoolsNext; ortoolsNext = null;
+      if (next) solveWithOrtools(next.key, next.matrix);
+      if (isOwn() && done === currentAnalysis()?.key) refresh();
+    };
+  }
+  ortoolsRunning = key;
+  ortoolsWorker.postMessage({ key, matrix });
+}
+
+// Gösterilen durak kümesinin sonuçları. Başlangıç sabittir; diğerlerinin kullanıcı sırası sonucu etkilemez.
+function currentAnalysis() {
+  const all = stops();
+  if (!all.length) return null;
+  const place = (s) => s.lat + "," + s.lon;
+  const sorted = [all[0], ...all.slice(1).sort((a, b) => (place(a) < place(b) ? -1 : place(a) > place(b) ? 1 : a.id - b.id))];
+  const ids = sorted.map((s) => s.id), key = sorted.map(place).join(";");
+  const toRow = (x) => ({ ...x, tour: [...x.order.map((i) => ids[i]), 0] });
+  const rows = solved.get(key)?.map(toRow);
+  if (rows && !isOwn()) rows.push({ id: "ortools", tour: data[mode].routes.ortools.tour, cost: data[mode].routes.ortools.cost_m, seconds: 30 });
+  if (rows && isOwn() && ortools.has(key)) rows.push(toRow(ortools.get(key)));
+  // 1 metreden küçük fark eşit sayılır; eşitlikte daha güçlü yaklaşım üstte
+  if (rows) {
+    const least = Math.min(...rows.map((x) => x.cost));
+    rows.forEach((x) => (x.best = x.cost < least + 1));
+    rows.sort((a, b) => (a.best && b.best ? 0 : a.cost - b.cost) || RANKS.indexOf(a.id) - RANKS.indexOf(b.id));
+  }
+  return { r: route(), ids, key, rows };
+}
+
+function analyze() {
+  const box = $("compare"), a = currentAnalysis();
+  clearTimeout(analyzeTimer);
+  if (a?.key !== wanted) { wanted = a?.key; preview = null; opened = new Set(); }
+  if (!a || !a.r) { box.innerHTML = ""; return render(); }
+  const head = "<h2>En iyi rota analizi</h2>", count = a.ids.length - 1;
+  const needed = count > 1 && router && (!a.rows || (isOwn() && !ortools.has(a.key)));
+  if (needed) analyzeTimer = setTimeout(() => {
+    const byId = stopById(), matrix = router.matrix(a.ids.map((id) => matchOf(byId.get(id))));
+    solve(a.key, matrix);
+    if (isOwn()) solveWithOrtools(a.key, matrix);
+  }, 500);
+  if (count < 2) box.innerHTML = head + '<p class="note">Üç durak olunca (ilki başlangıç) OR-Tools, en yakın komşu ve diğer yaklaşımlar denenir, en iyisi burada gösterilir.</p>';
+  else if (!a.rows && !router) box.innerHTML = head + '<button data-act="analyze">Yaklaşımları karşılaştır</button>';
+  else if (!a.rows) box.innerHTML = head + `<p class="note" role="status">${count + 1} durak için yaklaşımlar deneniyor…</p>`;
+  else {
+    const [best] = a.rows, name = names(), byId = stopById(), saving = a.r.cost_m - best.cost;
+    const same = a.rows.filter((x) => x.best).length - 1;
+    const buttons = (x) => `<div class="row"><button class="small" data-act="preview" data-m="${x.id}" aria-pressed="${preview === x.id}">Haritada göster</button>${isOwn() && Math.abs(find(MINE).cost_m - x.cost) >= 1 ? `<button class="small" data-act="apply" data-m="${x.id}">Bu sırayı uygula</button>` : ""}</div>`;
+    box.innerHTML = head + `<div class="best"><b>${APPROACHES[best.id][0]}</b> · ${km(best.cost)}
+      <p>${saving >= 1 ? `${esc(a.r.name)} rotasından ${km(saving)} (%${num((100 * saving) / a.r.cost_m)}) daha kısa.` : `${esc(a.r.name)} rotası zaten bu uzunlukta.`} ${best.id === "exact" ? "Bu duraklar için kanıtlı en kısa tur." : "Denenenlerin en iyisi; daha kısası olmadığı kanıtlı değildir."}${same ? ` ${same} yaklaşım daha aynı uzunluğa ulaştı.` : ""}${isOwn() && !ortools.has(a.key) && !ortoolsFailed ? " OR-Tools hâlâ hesaplıyor…" : ""}</p>${buttons(best)}</div>
+      <p class="note">Denenen yaklaşımlar. Ayrıntı için satıra tıklayın.</p>` + a.rows.map((x) => {
+      const legs = x.tour.slice(1).map((id, i) => ({ from: x.tour[i], to: id }));
+      const long = router && legs.map((l) => ({ ...l, d: legBetween(byId.get(l.from), byId.get(l.to)).length_m })).reduce((p, q) => (q.d > p.d ? q : p));
+      return `<details data-m="${x.id}"${opened.has(x.id) ? " open" : ""}><summary><span>${APPROACHES[x.id][0]}</span><span class="${x.best ? "win" : ""}">${km(x.cost)}</span><span class="${x.best ? "win" : ""}">${x.best ? "en iyi" : "+%" + num((100 * (x.cost - best.cost)) / best.cost)}</span></summary>
+        <p>${APPROACHES[x.id][1]}</p>
+        <p>En iyiden farkı: ${x.best ? "yok" : km(x.cost - best.cost)}${long ? `<br>En uzun ayak: ${esc(name.get(long.from))} → ${esc(name.get(long.to))} (${km(long.d)})` : ""}${x.seconds ? `<br>Süre sınırı: ${x.seconds} sn` : ""}${x.ms === undefined || x.id === "ortools" ? "" : `<br>Hesap süresi: ${x.ms < 1 ? "1 ms'den az" : num(x.ms, 0) + " ms"}`}</p>
+        <p>Sıra: ${x.tour.map((id) => esc(name.get(id))).join(" → ")}</p>${buttons(x)}</details>`;
+    }).join("");
+  }
+  render();
+}
+
+$("compare").addEventListener("toggle", (e) => { const id = e.target.dataset.m; if (e.target.open) opened.add(id); else opened.delete(id); }, true);
+$("compare").onclick = (e) => {
+  const button = e.target.closest("button[data-act]");
+  if (!button) return;
+  const { act, m: id } = button.dataset;
+  if (act === "analyze") return withRouter(draw);
+  const x = currentAnalysis().rows.find((row) => row.id === id);
+  if (act === "preview") { stop(); dist = 0; focus = null; preview = preview === id ? null : id; analyze(); }
+  if (act === "apply") {
+    const before = snapshot(), r = ownRoute(), old = find(MINE).cost_m;
+    r.stops = x.tour.slice(0, -1).map((i) => r.stops[i]); active = MINE; changed();
+    toast(`${APPROACHES[id][0]} sırası uygulandı: ${km(Math.abs(old - x.cost))} ${x.cost < old ? "kısaldı" : "uzadı"}.`, before);
+  }
+};
+
+function toast(text, undo = null) {
+  undoState = undo;
+  $("toast-text").textContent = text; $("undo").hidden = !undo; $("toast").hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => ($("toast").hidden = true), undo ? 12000 : 6000);
+}
+const snapshot = () => ({ mode, state: JSON.stringify(saved), active });
+
+async function withRouter(action) {
+  if (!router) {
+    $("status").textContent = "Yol ağı yükleniyor…";
+    try { await loadRouter(); } catch { render(); return toast("Yol ağı yüklenemedi. Bağlantınızı kontrol edip yeniden deneyin."); }
+    rebuild();
+  }
+  action();
+}
+$("routes").onclick = (e) => {
+  const act = e.target.dataset.act, id = e.target.closest("[data-id]")?.dataset.id;
+  if (!act || !id) return;
+  if (act === "show") { shown[id] = e.target.checked; render(); }
+  if (act === "select") { active = id; focus = null; preview = null; cards(); analyze(); longest(); render(); }
+  if (act === "delete") {
+    const before = snapshot(), name = NAMES[id];
+    saved.hidden[mode] = [...(saved.hidden[mode] ?? []), id];
+    changed(); toast(`“${name}” silindi.`, before);
+  }
+};
+$("new").onclick = () => { addOwn("Rotam", []); picking = true; active = MINE; changed(); };
+$("own-route").onchange = (e) => { saved.current = e.target.value; active = MINE; changed(); fitStops(); };
+$("delete").onclick = () => {
+  const before = snapshot(), r = ownRoute();
+  saved.own = saved.own.filter((x) => x !== r); saved.current = null;
+  if (!saved.own.length) addOwn("Rotam", []);
+  active = MINE; changed(); toast(`“${r.name}” silindi.`, before);
+};
+$("copy").onclick = () => {
+  const byId = stopById(), r = route();
+  addOwn(`${r.name} (kopya)`, r.tour.slice(0, -1).map((id) => byId.get(id)));
+  save(); setMode(OWN);
+};
+$("restore").onclick = () => { saved.hidden[mode] = []; changed(); };
+$("undo").onclick = () => {
+  if (!undoState) return;
+  mode = undoState.mode; saved = JSON.parse(undoState.state); active = undoState.active;
+  $("toast").hidden = true;
+  changed();
+};
+$("editor").onclick = $("stop-list").onclick = (e) => {
+  const button = e.target.closest("[data-act]"), act = button?.dataset.act, i = +e.target.closest("li")?.dataset.i;
+  if (act === "place") withRouter(() => addFound(search.results[+button.dataset.i]));
+  if (act === "pick") {
+    picking = !picking; Object.assign(search, { note: "", results: [] }); draw();
+    if (picking) $("map").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  if (act === "up") moveStop(i, i - 1, act);
+  if (act === "down") moveStop(i, i + 1, act);
+  if (act === "remove") { const before = snapshot(), [gone] = ownRoute().stops.splice(i, 1); changed(); toast(`“${gone.name}” çıkarıldı.`, before); }
+};
+$("editor").onsubmit = (e) => { e.preventDefault(); const text = $("place").value; withRouter(() => findPlace(text)); };
+$("editor").oninput = (e) => { if (e.target.id === "place") search.text = e.target.value; };
+$("editor").onchange = $("stop-list").onchange = (e) => {
+  if (e.target.id === "route-name") { ownRoute().name = e.target.value.trim() || "Rotam"; save(); cards(); }
+  else if (e.target.type === "number") moveStop(+e.target.closest("li").dataset.i, (Math.round(+e.target.value) || 1) - 1, "");
+};
 
 function stop() { cancelAnimationFrame(frame); frame = null; $("play").textContent = "Oynat"; }
 function tick(now) {
@@ -241,11 +680,11 @@ function tick(now) {
   render();
   frame = requestAnimationFrame(tick);
 }
-function goTo(d) { focus = null; dist = Math.max(0, Math.min(total(), d)); render(); }
+function goTo(d) { if (picking || preview) { picking = false; preview = null; cards(); editor(); analyze(); } focus = null; dist = Math.max(0, Math.min(total(), d)); render(); }
 
 function longest() {
   const name = names();
-  $("legs").innerHTML = route().legs.map((l, i) => ({ ...l, i: i + 1 })).sort((a, b) => b.length_m - a.length_m).slice(0, 5)
+  $("legs").innerHTML = (route()?.legs ?? []).map((l, i) => ({ ...l, i: i + 1 })).sort((a, b) => b.length_m - a.length_m).slice(0, 5)
     .map((l) => `<tr tabindex="0" data-step="${l.i}"><td>${esc(name.get(l.from))} → ${esc(name.get(l.to))}</td><td>${km(l.length_m)}</td></tr>`).join("");
 }
 
@@ -256,7 +695,12 @@ function bars(title, rows, unit) {
 }
 
 function panels() {
-  const synthetic = $("scenario").value === "synthetic";
+  if (isOwn()) {
+    $("analysis").innerHTML = '<p class="note">Kendi rotanızın karşılaştırması “Rota” sekmesindedir. Yol türü, ilçe ve duyarlılık analizleri yalnızca hazır duraklar için hesaplandı.</p>';
+    $("quality").innerHTML = "<h2>Durakların yola uzaklığı</h2>" + (router && stops().length ? "<table><tbody>" + stops().map((s) => `<tr><td>${esc(s.name)}</td><td>${num(matchOf(s).dist, 0)} m</td></tr>`).join("") + "</tbody></table>" : '<p class="note">Henüz durak yok.</p>');
+    return;
+  }
+  const synthetic = mode === "synthetic";
   const seeds = synthetic ? extra.comparison : extra.pharmacy;
   let html = "<h2>Beş tohumda sonuç</h2><table><thead><tr><th>Tohum</th><th>En yakın (km)</th><th>OR-Tools (km)</th><th>Fark</th></tr></thead><tbody>" +
     seeds.map((r) => `<tr><td>${r.seed}</td><td>${num(r.nn_km ?? r.nearest_neighbor_km)}</td><td>${num(r.ortools_km)}</td><td>%${num(r.diff_pct)}</td></tr>`).join("") + "</tbody></table>";
@@ -286,25 +730,25 @@ function panels() {
   }
 }
 
-function showScenario() {
-  stop(); dist = 0; focus = null;
-  lines = Object.fromEntries(METHODS.map((m) => [m, prepare(scenario().routes[m])]));
-  const nn = scenario().routes.nearest_neighbor.cost_m, or = scenario().routes.ortools.cost_m;
-  $("diff").textContent = `%${num((100 * (nn - or)) / nn)}`;
-  $("count").textContent = scenario().stops.length - 1;
-  if (ready) fit(scenario().stops.map((s) => [s.lon, s.lat]));
-  longest(); render();
-  if (extra.comparison) panels();
+function fitStops() {
+  const shownStops = stops().length ? stops() : data.synthetic.stops;
+  if (ready) fit(shownStops.map((s) => [s.lon, s.lat]));
 }
-
-$("scenario").onchange = showScenario;
-$("method").onchange = () => { stop(); longest(); goTo(0); };
-METHODS.forEach((m) => ($("show-" + m).onchange = render));
-$("prev").onclick = () => { stop(); goTo([...lines[$("method").value].ends].reverse().find((e) => e < dist - 1) ?? 0); };
-$("next").onclick = () => { stop(); goTo(lines[$("method").value].ends.find((e) => e > dist + 1) ?? total()); };
+function setMode(next) {
+  stop(); dist = 0; focus = null; preview = null; active = null; mode = next;
+  if (isOwn() && !saved.own.length) addOwn("Rotam", []);
+  picking = isOwn() && !ownRoute().stops.length;
+  rebuild(); draw(); fitStops();
+  if (isOwn() && !router) withRouter(draw);
+}
+document.querySelectorAll("[data-scenario]").forEach((b) => (b.onclick = () => { if (b.dataset.scenario !== mode) setMode(b.dataset.scenario); }));
+$("prev").onclick = () => { stop(); goTo([...lines[active].ends].reverse().find((e) => e < dist - 1) ?? 0); };
+$("next").onclick = () => { stop(); goTo(lines[active].ends.find((e) => e > dist + 1) ?? total()); };
 $("step").oninput = (e) => { stop(); goTo((total() * e.target.value) / 1000); };
 $("play").onclick = () => {
   if (frame) return stop();
+  preview = null;
+  picking = false; cards(); editor(); analyze();
   if (dist >= total()) dist = 0;
   focus = null; last = performance.now();
   $("play").textContent = "Duraklat";
@@ -312,20 +756,20 @@ $("play").onclick = () => {
   frame = requestAnimationFrame(tick);
 };
 const toggle = (id) => { const on = $(id).getAttribute("aria-pressed") !== "true"; $(id).setAttribute("aria-pressed", on); return on; };
-$("follow").onclick = () => { if (toggle("follow")) map.easeTo({ zoom: 15.5, center: upTo(lines[$("method").value], dist).at(-1) }); };
+$("follow").onclick = () => { if (toggle("follow") && route()) map.easeTo({ zoom: 15.5, center: upTo(lines[active], dist).at(-1) }); };
 $("tilt").onclick = () => { const on = toggle("tilt"); map.easeTo({ pitch: on ? 55 : 0, bearing: on ? -20 : 0 }); };
 const openLeg = (e) => {
   const row = e.target.closest("tr");
   if (!row) return;
   stop();
   const i = +row.dataset.step - 1;
-  goTo(lines[$("method").value].ends[i]);
+  goTo(lines[active].ends[i]);
   focus = i; render();
   if (ready) fit(route().legs[i].path.map(([lat, lon]) => [lon, lat]), 16);
 };
 $("legs").onclick = openLeg;
 $("legs").onkeydown = (e) => { if (e.key === "Enter") openLeg(e); };
-map.on("load", () => { setupLayers(); ready = true; if (data) { fit(scenario().stops.map((s) => [s.lon, s.lat])); render(); } });
+map.on("load", () => { setupLayers(); ready = true; if (data) { fitStops(); render(); } });
 document.querySelectorAll("[data-tab]").forEach((tab) => (tab.onclick = () => {
   document.querySelectorAll("[data-tab]").forEach((t) => {
     t.setAttribute("aria-selected", t === tab);
@@ -344,8 +788,8 @@ async function get(file) {
 (async () => {
   try {
     data = await get("web_data.json");
-    Object.entries(data).forEach(([k, v]) => $("scenario").add(new Option(v.label, k)));
-    showScenario();
+    loadSaved();
+    setMode("synthetic");
     const files = { comparison: "comparison.csv", pharmacy: "pharmacy_comparison.csv", sensitivity: "sensitivity_summary.json", analysis: "analysis.json",
       district: "district_summary.csv", districtRoute: "route_by_district.csv", quality: "pharmacy_quality.csv", pharmacyDistrict: "pharmacy_district_summary.csv" };
     const loaded = await Promise.all(Object.values(files).map(get));

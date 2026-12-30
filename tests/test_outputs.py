@@ -15,6 +15,7 @@ from shapely.geometry import Point
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from matching import attach_points  # noqa: E402
 from network import CRS_METRIC, N_POINTS, SEED, generate_points  # noqa: E402
 from routing import tour_cost  # noqa: E402
 
@@ -74,6 +75,6 @@ def test_same_seed_gives_same_points():
 
 @pytest.mark.skipif(not GRAPH_PATH.exists(), reason="data/network.graphml yok (git dışı)")
 def test_network_is_strongly_connected_and_contains_all_stops(points):
-    G = ox.load_graphml(GRAPH_PATH)
+    G, _ = attach_points(ox.load_graphml(GRAPH_PATH), points)
     assert nx.is_strongly_connected(G)
     assert all(int(node) in G for node in points["node"])
