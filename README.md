@@ -4,7 +4,7 @@
 
 **35 sentetik teslimat noktası, 20 farklı nokta kümesi: OR-Tools rotaları en yakın komşu rotalarından %5,7–24,2 daha kısa (medyan %14,5).**
 
-Kadıköy–Üsküdar yol ağında tek araçlı, kapalı tur rotası. En yakın komşu yöntemi ile Google OR-Tools aynı mesafe matrisi, depo ve durak setiyle karşılaştırılır.
+Kadıköy–Üsküdar yol ağında tek araçlı, kapalı tur rotası. En yakın komşu yöntemi ile Google OR-Tools aynı mesafe matrisi, depo ve durak setiyle karşılaştırılır. Etkileşimli sayfada kullanıcı kendi duraklarını ekleyip aynı karşılaştırmayı kendi rotası için de yapabilir.
 
 [![RouteLab rota simülasyonu](assets/simulasyon.gif)](https://gizemclskn.github.io/RouteLab/)
 
@@ -12,11 +12,15 @@ Kadıköy–Üsküdar yol ağında tek araçlı, kapalı tur rotası. En yakın 
 | --- | --- |
 | ![En yakın komşu ve OR-Tools rotaları](assets/harita.png) | ![Analiz sekmesi](assets/analiz.png) |
 
-**Etkileşimli sayfa:** https://gizemclskn.github.io/RouteLab/ (3B harita, iki rotanın aynı sabit hızla ilerleyen simülasyonu, durak durak ilerleme, en uzun ayaklar, analiz ve veri kalitesi sekmeleri; canlı konum veya trafik verisi içermez)
+**Kendi rotam:** Kullanıcının durakları için kendi sırası, OR-Tools ve en yakın komşu yan yana.
+
+![Kendi rotam: kullanıcının sırası, OR-Tools ve en yakın komşu karşılaştırması](assets/kendi-rotam.png)
+
+**Etkileşimli sayfa:** https://gizemclskn.github.io/RouteLab/ (3B harita, aynı sabit hızla ilerleyen rota simülasyonu, hazır duraklar ya da kendi rotanı kurma, rota yaklaşımlarının karşılaştırması, analiz ve veri kalitesi sekmeleri; canlı konum veya trafik verisi içermez)
 
 **ArcGIS Online haritası:** [https://arcg.is/1GPOaW2](https://arcg.is/1GPOaW2)
 
-> Bu sayfadaki ekran görüntüleri, GIF, QGIS ve ArcGIS haritaları eski eşleştirme yöntemiyle (en yakın düğüm) üretildi ve henüz yenilenmedi. Etkileşimli sayfanın verisi ve aşağıdaki sayılar yeni yönteme (en yakın yol kenarı) aittir.
+> Bu sayfadaki GIF ile QGIS ve ArcGIS haritaları eski eşleştirme yöntemiyle (en yakın düğüm) üretildi ve henüz yenilenmedi. Etkileşimli sayfanın verisi ve aşağıdaki sayılar yeni yönteme (en yakın yol kenarı) aittir.
 
 ## Sayfada üç rota kaynağı
 
@@ -242,6 +246,7 @@ Kontroller:
 - Otomatik testler: her noktaya tam bir kez uğrama, matris geçerliliği, maliyetin matristen bağımsız hesaplanması, tekrar üretilebilirlik, ağın güçlü bağlılığı.
 - 1 depo + 5 noktalı küçük matriste tüm turlar denenip OR-Tools sonucu gerçek optimumla karşılaştırıldı.
 - Matris maliyeti ile çizilen rota uzunluğu karşılaştırıldı (sapma %0,07'nin altında).
+- Sayfadaki rota hesabı Python mesafe matrisiyle, kesin çözüm de küçük matrislerde bütün turları denemekle karşılaştırıldı (otomatik test). Tarayıcıdaki OR-Tools elle denendi: 35 sentetik durakta Python ile aynı uzunluğu verdi; otomatik testi yok.
 - Eşleştirme, 5.563 binanın OSM adresiyle karşılaştırıldı.
 - Yöntem değişmeden önce ağ yeniden indirildi ve eski mesafe matrisinin birebir aynı çıktığı doğrulandı.
 - Eski yöntemde eşleşme mesafesi en yüksek noktalar (34 ve 28) uydu görüntüsünde ve düğümün bağlandığı yol türleriyle kontrol edildi.
@@ -262,6 +267,7 @@ Yapay zekânın yanıldığı örnekler:
 - Noktadan yoldaki durağa olan mesafe rota uzunluğuna eklenmez. Bölünmüş (refüjlü) yollarda yalnızca en yakın şerit yönü kullanılır.
 - Aracın çift yönlü sokakta durduğu yerden geri dönebildiği varsayılır; dönüş yasakları modellenmez.
 - OSM sürüş filtresi erişim kısıtlarını tam yansıtmayabilir. Saha doğrulaması yapılmadı.
+- Tarayıcıdaki OR-Tools bir topluluk derlemesidir (`vendor/routing-wasm`), Google'ın resmî yayını değildir; süre sınırı kısa olduğu için sonucu Python'dakinden farklı olabilir.
 - Sonuçlar bu senaryoya özgüdür ve genellenemez.
 
 ## Veri
@@ -293,6 +299,8 @@ python src/web_network.py
 python src/compare_matching.py
 python -m pytest -q
 ```
+
+Etkileşimli sayfayı yerelde açmak için `python -m http.server` çalıştırıp `http://localhost:8000` adresine gidin. `router.js`, `solver.js` ve `places.js` testleri için Node.js gerekir; kurulu değilse atlanır.
 
 İnceleme betikleri (repo kökünden):
 
