@@ -34,12 +34,15 @@
   button[aria-pressed=true] { border-color: var(--or); color: var(--or); }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   header .row { flex-wrap: nowrap; } header select { flex: 1; min-width: 0; } header button { white-space: nowrap; }
-  .live { top: 156px; left: 16px; width: 364px; padding: 6px 16px 12px; max-height: calc(100vh - 290px); overflow-y: auto; }
+  .live { top: 200px; left: 16px; width: 364px; padding: 6px 16px 12px; max-height: calc(100vh - 334px); overflow-y: auto; }
   .courier { padding: 10px 0; border-bottom: 1px solid var(--line); }
   .courier .head { display: flex; align-items: center; gap: 8px; }
-  .courier .head button { flex: 1; min-width: 0; text-align: left; border: 0; background: none; padding: 2px 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .courier .head .remove { flex: none; padding: 3px 9px; color: #ff8fa3; }
+  .courier .head button:not(.remove) { flex: 1; min-width: 0; text-align: left; border: 0; background: none; padding: 2px 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .courier.active .head button { color: var(--ink); font-weight: 700; }
-  .courier .row { margin-top: 8px; }
+
+  .choice { margin-bottom: 8px; } .choice button { flex: 1; padding: 7px 4px; }
+  #own-bar { padding: 8px 0; margin: 0; flex-wrap: nowrap; } #own-bar select { flex: 1; min-width: 0; }
   .small { padding: 3px 9px; font-size: 12px; }
   .danger { color: #ff8fa3; }
   button:disabled { opacity: .4; cursor: default; }
@@ -69,7 +72,7 @@
   .stops span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .stops input { width: 52px; padding: 3px 6px; }
   #toast { left: 50%; transform: translateX(-50%); bottom: 132px; padding: 10px 14px; display: flex; gap: 12px; align-items: center; z-index: 5; }
-  .editing .maplibregl-canvas { cursor: crosshair; }
+  .picking .maplibregl-canvas { cursor: crosshair; }
   aside { top: 16px; right: 16px; bottom: 116px; width: 360px; overflow-y: auto; }
   nav { display: flex; position: sticky; top: 0; background: #0e1523; border-bottom: 1px solid var(--line); border-radius: 16px 16px 0 0; }
   nav button { flex: 1; border: 0; border-radius: 0; background: none; border-bottom: 2px solid transparent; color: var(--muted); }
@@ -104,17 +107,20 @@
 <div id="map"></div>
 <header class="card">
   <h1>RouteLab</h1>
-  <p>Rotaları izleyin, düzenleyin, yenisini ekleyin</p>
+  <p>Hazır durakları izleyin ya da kendi rotanızı kurun</p>
+  <div class="row choice" role="group" aria-label="Rota kaynağı">
+    <button data-scenario="synthetic" aria-pressed="true">Sentetik</button><button data-scenario="pharmacy" aria-pressed="false">Eczaneler</button><button data-scenario="own" aria-pressed="false">Kendi rotam</button>
+  </div>
   <div class="row">
-    <select id="scenario" aria-label="Durak verisi"></select>
     <button id="tilt" aria-pressed="true">3B</button>
     <button id="follow" aria-pressed="false">Aracı takip et</button>
   </div>
 </header>
 <div class="card live">
+  <div class="row" id="own-bar" hidden><select id="own-route" aria-label="Kayıtlı rotalarım"></select><button class="small" id="new">+ Yeni</button><button class="small danger" id="delete">Sil</button></div>
   <div id="routes"></div>
   <div class="summary" id="summary"></div>
-  <div class="row"><button id="new">+ Yeni rota</button><button id="restore" hidden>Hazır rotaları geri getir</button></div>
+  <div class="row"><button class="small" id="copy">Kendi rotama kopyala</button><button class="small" id="restore" hidden>Silinen rotaları geri getir</button></div>
 </div>
 <div class="card" id="toast" role="status" hidden><span id="toast-text"></span><button class="small" id="undo">Geri al</button></div>
 <div class="card player">
@@ -139,7 +145,7 @@
     <p class="note">Satıra tıklayınca ayak haritada açılır.</p>
     <p class="note">Simülasyonda bütün araçlar aynı sabit hızla ilerler. Trafik ve seyahat süresi modellenmez; canlı konum verisi değildir.</p>
     <p class="note">Kesikli çizgi, binayı aracın durduğu yol noktasına bağlar; rota uzunluğuna dahil değildir.</p>
-    <p class="note">Kendi rotalarınız ve sildikleriniz yalnızca bu tarayıcıda saklanır.</p>
+    <p class="note">Kendi rotalarınız yalnızca bu tarayıcıda saklanır.</p>
   </section>
   <section id="analysis" hidden></section>
   <section id="quality" hidden></section>
@@ -149,7 +155,7 @@
 const COLORS = { nearest_neighbor: "#ff9f43", ortools: "#2ee6c5" };
 const NAMES = { ortools: "OR-Tools", nearest_neighbor: "En yakın komşu" };
 const METHODS = Object.keys(NAMES);
-const CUSTOM_COLORS = ["#b388ff", "#4dabf7", "#ffd43b", "#ff6b9d", "#a9e34b", "#ff8787"];
+const OWN = "own", MINE = "mine", OWN_COLOR = "#b388ff";
 const MAX_SNAP_M = 1000; // yola bundan uzak tıklama çalışma alanı dışı sayılır
 const $ = (id) => document.getElementById(id);
 const num = (v, d = 1) => Number(v).toLocaleString("tr-TR", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -164,30 +170,45 @@ const map = new maplibregl.Map({
 });
 
 let data, extra = {}, dist = 0, frame = null, last = 0, ready = false, focus = null, lines = {};
-let list = [], active = null, editing = null, router = null, routerLoad = null, undoState = null, toastTimer = null;
+let list = [], active = null, picking = false, router = null, routerLoad = null, undoState = null, toastTimer = null;
+let mode = "synthetic"; // synthetic | pharmacy | own: birbirinin alternatifi üç kaynak
 const vehicles = {}, shown = {};
-const scenario = () => data[$("scenario").value];
+const isOwn = () => mode === OWN;
 const find = (id) => list.find((r) => r.id === id);
 const route = () => find(active);
 const total = () => Math.max(0, ...list.map((r) => lines[r.id].total));
 
-// --- Kullanıcının değişiklikleri: { senaryo: { hidden: [hazır rota], custom: [{id, name, color, tour}], stops: [durak] } }
-const STORE = "routelab-rotalar-v1";
-let saved = {};
-try { saved = JSON.parse(localStorage.getItem(STORE)) || {}; } catch { /* depolama kapalı ya da bozuk */ }
-function mine() {
-  const key = $("scenario").value, m = saved[key];
-  if (!m || ![m.hidden, m.custom, m.stops].every(Array.isArray)) saved[key] = { hidden: [], custom: [], stops: [] };
-  return saved[key];
+// --- Tarayıcıda saklananlar: hidden = silinen hazır rotalar, own = kullanıcının rotaları (ilk durak başlangıçtır)
+const STORE = "routelab-v2", OLD_STORE = "routelab-rotalar-v1";
+let saved = { hidden: {}, own: [], current: null };
+function loadSaved() {
+  const read = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
+  const now = read(STORE), old = read(OLD_STORE);
+  if (now?.hidden && Array.isArray(now.own)) { saved = now; return; }
+  // Önceki sürümde hazır durakların üstüne eklenen rotalar "Kendi rotam"a taşınır
+  for (const key of ["synthetic", "pharmacy"]) {
+    const m = old?.[key];
+    if (!m || ![m.hidden, m.custom, m.stops].every(Array.isArray)) continue;
+    const byId = new Map([...data[key].stops, ...m.stops].map((s) => [s.id, s]));
+    m.custom.forEach((r) => addOwn(r.name, r.tour.slice(0, -1).map((id) => byId.get(id)).filter(Boolean)));
+  }
 }
 function save() {
-  const used = new Set(mine().custom.flatMap((r) => r.tour));
-  mine().stops = mine().stops.filter((s) => used.has(s.id));
   try { localStorage.setItem(STORE, JSON.stringify(saved)); }
   catch { toast("Tarayıcı depolamaya izin vermiyor; değişiklikler sayfa kapanınca kaybolur."); }
 }
-const newId = (prefix) => prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-const stops = () => scenario().stops.concat(mine().stops);
+const newId = () => "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const ownRoute = () => saved.own.find((r) => r.id === saved.current) ?? saved.own[0];
+function addOwn(name, places) {
+  const taken = saved.own.map((r) => r.name);
+  let unique = name;
+  for (let i = 2; taken.includes(unique); i++) unique = `${name} ${i}`;
+  const added = { id: newId(), name: unique, stops: places.map(({ name, lat, lon, road }) => ({ name, lat, lon, road })) };
+  saved.own.push(added);
+  saved.current = added.id;
+}
+// Kendi rotasında durak kimliği sıradaki yeridir; 0 başlangıç ve bitiştir.
+const stops = () => (isOwn() ? (ownRoute()?.stops ?? []).map((s, i) => ({ ...s, id: i })) : data[mode].stops);
 const stopById = () => new Map(stops().map((s) => [s.id, s]));
 const names = () => new Map(stops().map((s) => [s.id, s.name]));
 
@@ -208,22 +229,28 @@ function legBetween(a, b) {
   return { from: a.id, to: b.id, ...legCache.get(key) };
 }
 
-// Hazır rotalar (silinmemişse) ve kullanıcının rotaları
+// Gösterilecek rotalar: hazır senaryoda kayıtlı iki rota; kendi rotasında kullanıcının sırası ve aynı duraklar için hesaplananlar
 function rebuild() {
-  const byId = stopById(), m = mine();
-  list = METHODS.filter((id) => !m.hidden.includes(id)).map((id) => ({ id, name: NAMES[id], color: COLORS[id], ...scenario().routes[id] }));
-  if (router) m.custom.forEach((r) => {
-    const tour = r.tour.filter((id) => byId.has(id));
-    const legs = tour.slice(1).map((id, i) => legBetween(byId.get(tour[i]), byId.get(id)));
-    list.push({ ...r, tour, legs, custom: true, cost_m: legs.reduce((sum, l) => sum + l.length_m, 0) });
-  });
+  if (isOwn()) {
+    const byId = stopById(), rows = currentAnalysis()?.rows;
+    const build = (id, name, color, tour) => {
+      const legs = tour.slice(1).map((to, i) => legBetween(byId.get(tour[i]), byId.get(to)));
+      return { id, name, color, tour, legs, cost_m: legs.reduce((sum, l) => sum + l.length_m, 0) };
+    };
+    list = byId.size && router ? [build(MINE, "Kendi sıram", OWN_COLOR, [...byId.keys(), 0])] : [];
+    METHODS.forEach((id) => { const x = rows?.find((row) => row.id === (id === "ortools" ? id : "nearest")); if (x) list.push(build(id, NAMES[id], COLORS[id], x.tour)); });
+  } else {
+    const hidden = saved.hidden[mode] ?? [];
+    list = METHODS.filter((id) => !hidden.includes(id)).map((id) => ({ id, name: NAMES[id], color: COLORS[id], ...data[mode].routes[id] }));
+  }
   lines = Object.fromEntries(list.map((r) => [r.id, prepare(r)]));
   if (!find(active)) active = list[0]?.id ?? null;
-  if (!find(editing)) editing = null;
 }
 // Rotalar değişince: kaydet, yeniden hesapla, her yeri çiz.
-function changed() { save(); stop(); dist = 0; focus = null; rebuild(); draw(); }
-function draw() { cards(); editor(); analyze(); longest(); render(); }
+function changed() { save(); stop(); dist = 0; focus = null; preview = null; rebuild(); draw(); }
+function draw() { cards(); editor(); analyze(); longest(); if (extra.comparison) panels(); render(); }
+// Arka planda hesap bitince: yazı kutusuna ve oynatmaya dokunmadan sonuçları göster.
+function refresh() { rebuild(); cards(); analyze(); longest(); render(); }
 
 const meters = ([lat1, lon1], [lat2, lon2]) => Math.hypot((lat2 - lat1) * 111320, (lon2 - lon1) * 111320 * Math.cos((lat1 * Math.PI) / 180));
 
@@ -286,10 +313,10 @@ function setupLayers() {
   map.on("mouseenter", "stops", (e) => popup.setLngLat(e.features[0].geometry.coordinates).setText(e.features[0].properties.name).addTo(map));
   map.on("mouseleave", "stops", () => popup.remove());
   map.on("click", (e) => {
-    if (!editing) return;
+    if (!picking) return;
     const near = [[e.point.x - 7, e.point.y - 7], [e.point.x + 7, e.point.y + 7]];
     const hit = map.queryRenderedFeatures(near, { layers: ["stops"] })[0];
-    if (hit) toggleStop(hit.properties.id); else addPlace(e.lngLat.lat, e.lngLat.lng);
+    if (hit) toast(`${hit.properties.name} zaten rotada.`); else withRouter(() => addPlace(e.lngLat.lat, e.lngLat.lng));
   });
 }
 
@@ -317,19 +344,20 @@ function render() {
   list.forEach((r) => {
     const l = lines[r.id], d = Math.min(dist, l.total), path = upTo(l, d);
     if (r.id === active) r.tour.forEach((id, i) => { if (l.ends[i] <= d + 0.5) visited.add(id); });
-    const count = l.ends.slice(1, -1).filter((e) => e <= d + 0.5).length;
+    const start = isOwn() ? 1 : 0; // kendi rotasında başlangıç da kullanıcının durağıdır
+    const count = l.ends.slice(1, -1).filter((e) => e <= d + 0.5).length + start, all = r.tour.length - 2 + start;
     const el = $("routes").querySelector(`[data-id="${r.id}"]`);
     el.querySelector("strong").textContent = km(dist && dist < l.total ? d : r.cost_m);
-    el.querySelector("small").textContent = dist ? `${count}/${r.tour.length - 2} durak · toplam tur ${km(r.cost_m)}` + (dist >= l.total ? " · depoya döndü" : "") : `toplam tur · ${r.tour.length - 2} durak`;
+    el.querySelector("small").textContent = dist ? `${count}/${all} durak · toplam tur ${km(r.cost_m)}` + (dist >= l.total ? " · başlangıca döndü" : "") : `toplam tur · ${all} durak`;
     el.querySelector(".track i").style.width = (l.total ? (100 * d) / l.total : 0) + "%";
     if (!ready) return;
-    const edited = editing === r.id;
+    const main = isOwn() && r.id === active;
     if (isShown(r.id)) {
-      plan.push({ ...line(l.pts), properties: { color: r.color, width: edited ? 5 : 2, opacity: edited ? 0.9 : editing ? 0.12 : dist ? 0.3 : 0.6 } });
+      plan.push({ ...line(l.pts), properties: { color: r.color, width: main ? 4 : 2, opacity: dist ? 0.3 : main ? 0.9 : 0.6 } });
       if (dist) done.push({ ...line(path), properties: { color: r.color } });
     }
     vehicle(r).setLngLat(path.at(-1));
-    vehicle(r).getElement().style.display = isShown(r.id) && !editing ? "" : "none";
+    vehicle(r).getElement().style.display = isShown(r.id) && total() ? "" : "none";
   });
   if (ready) {
     Object.keys(vehicles).filter((id) => !find(id)).forEach((id) => { vehicles[id].remove(); delete vehicles[id]; });
@@ -341,79 +369,72 @@ function render() {
     map.getSource("focus").setData(line(focus === null ? [] : current.legs[focus].path.map(([lat, lon]) => [lon, lat])));
     map.getSource("access").setData(collection(stops().filter((s) => s.road).map((s) => line([[s.lon, s.lat], [s.road[1], s.road[0]]]))));
     map.getSource("stops").setData(collection(stops().map((s) => {
-      const order = editing ? current.tour.indexOf(s.id) : -1;
-      const filled = editing ? order > 0 : dist && visited.has(s.id);
+      const order = isOwn() && current ? current.tour.indexOf(s.id) : -1;
+      const filled = dist && visited.has(s.id);
       return { type: "Feature", geometry: { type: "Point", coordinates: [s.lon, s.lat] },
-        properties: { id: s.id, name: s.name, fill: s.id === 0 ? "#ffffff" : filled ? current.color : "#1b2742", ...(order > 0 && { order: String(order) }) } };
+        properties: { id: s.id, name: s.name, fill: s.id === 0 ? "#ffffff" : filled ? current.color : "#1b2742", ...(order >= 0 && { order: String(order + 1) }) } };
     })));
     if (current && $("follow").getAttribute("aria-pressed") === "true" && frame) map.jumpTo({ center: upTo(lines[active], Math.min(dist, lines[active].total)).at(-1) });
   }
   $("step").value = total() ? Math.round((1000 * dist) / total()) : 0;
   ["play", "prev", "next", "step"].forEach((id) => ($(id).disabled = !total()));
-  if (!current) { $("status").textContent = "Haritada rota yok. Yeni rota ekleyin ya da hazır rotaları geri getirin."; return; }
-  if (editing) { $("status").textContent = "Düzenleme açık: durağa tıklayınca eklenir ya da çıkar, boş yere tıklayınca yeni durak eklenir."; return; }
+  if (!current) { $("status").textContent = isOwn() ? "Adres yazarak ya da haritaya tıklayarak ilk durağı ekleyin; rota orada başlar ve biter." : "Haritada rota yok. Silinen rotaları geri getirin."; return; }
+  if (picking || !total()) { $("status").textContent = picking ? "Haritaya tıklayarak durak ekleyin." : "Rotayı görmek için bir durak daha ekleyin."; return; }
   const i = lines[active].ends.findIndex((e) => e > dist + 0.5) - 1;
   const leg = i >= 0 ? current.legs[i] : null;
-  $("status").textContent = !dist ? "Depodan çıkış. Oynat ile araçları aynı anda başlatın."
+  $("status").textContent = !dist ? "Oynat ile araçları aynı anda başlatın."
     : leg ? `Ayak ${i + 1}/${current.legs.length}: ${name.get(leg.from)} → ${name.get(leg.to)} (${km(leg.length_m)})`
-    : "Seçili araç depoya döndü.";
+    : "Seçili araç başlangıca döndü.";
 }
 
 function cards() {
-  $("routes").innerHTML = list.map((r) => `<div class="courier${r.id === active ? " active" : ""}" data-id="${esc(r.id)}">
-    <div class="head"><input type="checkbox" data-act="show" aria-label="${esc(r.name)} haritada görünsün"${isShown(r.id) ? " checked" : ""}><span class="dot" style="background:${esc(r.color)}"></span><button data-act="select" aria-pressed="${r.id === active}" title="${esc(r.name)}">${esc(r.name)}</button></div>
-    <strong></strong><small></small><div class="track"><i style="background:${esc(r.color)}"></i></div>
-    <div class="row"><button class="small" data-act="edit">${editing === r.id ? "Düzenlemeyi bitir" : "Düzenle"}</button><button class="small" data-act="copy">Kopyala</button><button class="small danger" data-act="delete">Sil</button></div></div>`).join("");
-  $("restore").hidden = !mine().hidden.length;
+  const own = isOwn();
+  $("routes").innerHTML = list.map((r) => `<div class="courier${r.id === active ? " active" : ""}" data-id="${r.id}">
+    <div class="head"><input type="checkbox" data-act="show" aria-label="${esc(r.name)} haritada görünsün"${isShown(r.id) ? " checked" : ""}><span class="dot" style="background:${r.color}"></span><button data-act="select" aria-pressed="${r.id === active}">${esc(r.name)}</button>${own ? "" : '<button class="small danger remove" data-act="delete">Sil</button>'}</div>
+    <strong></strong><small></small><div class="track"><i style="background:${r.color}"></i></div></div>`).join("")
+    + (own && stops().length > 2 ? METHODS.filter((id) => !find(id)).map((id) => `<div class="courier"><div class="head"><span class="dot" style="background:${COLORS[id]}"></span><span class="note">${NAMES[id]}: ${id === "ortools" && ortoolsFailed ? "bu tarayıcıda çalıştırılamadı" : "hesaplanıyor…"}</span></div></div>`).join("") : "");
+  $("own-bar").hidden = !own;
+  $("own-route").innerHTML = saved.own.map((r) => `<option value="${esc(r.id)}"${r === ownRoute() ? " selected" : ""}>${esc(r.name)}</option>`).join("");
+  $("copy").hidden = own || !list.length;
+  $("restore").hidden = own || !saved.hidden[mode]?.length;
   $("active-name").textContent = route()?.name ?? "–";
-  document.body.classList.toggle("editing", !!editing);
+  document.body.classList.toggle("picking", picking);
+  document.querySelectorAll("[data-scenario]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.scenario === mode));
 
   // Yalnızca aynı durakları gezen rotalar kıyaslanır
   const a = route(), key = (r) => [...new Set(r.tour)].map(String).sort().join();
   const rival = a && list.filter((r) => r !== a && r.tour.length > 2 && key(r) === key(a)).sort((p, q) => p.cost_m - q.cost_m)[0];
-  $("summary").innerHTML = !a ? "Rota yok." : !rival ? "Seçili rotayla aynı durakları gezen başka rota yok; uzunluklar kıyaslanamaz."
+  $("summary").innerHTML = !a ? "" : !rival ? (own && stops().length < 3 ? "Karşılaştırma için en az üç durak ekleyin (ilki başlangıç)." : "")
     : Math.abs(a.cost_m - rival.cost_m) < 1 ? `${esc(a.name)} ile ${esc(rival.name)} aynı uzunlukta.`
     : `Aynı duraklarda ${esc(a.name)}, ${esc(rival.name)} rotasından <b>%${num((100 * Math.abs(rival.cost_m - a.cost_m)) / rival.cost_m)}</b> daha ${a.cost_m < rival.cost_m ? "kısa" : "uzun"}.`;
 }
 
-// --- Düzenleme ---
-const target = () => mine().custom.find((r) => r.id === editing);
-const inner = () => target().tour.slice(1, -1);
-function setStops(ids) { target().tour = [0, ...ids, 0]; changed(); }
-
+// --- Kendi rotasını kurma ---
 function editor() {
-  const box = $("editor"), listBox = $("stop-list"), r = editing && find(editing);
+  const box = $("editor"), listBox = $("stop-list"), r = isOwn() && ownRoute();
   box.hidden = listBox.hidden = !r;
-  if (!r || search.route !== editing) search = { route: editing, text: "", note: "", results: [] };
+  if (!r || search.route !== r.id) search = { route: r?.id, text: "", note: "", results: [] };
   if (!r) { box.innerHTML = listBox.innerHTML = ""; return; }
-  const name = names(), ids = r.tour.slice(1, -1), free = stops().filter((s) => !r.tour.includes(s.id));
-  box.innerHTML = `<h2><label for="route-name">Rota adı</label></h2><input type="text" id="route-name" maxlength="60" value="${esc(r.name)}">
-    <h2>Durak ekle</h2>
-    <form id="place-form"><input type="text" id="place" value="${esc(search.text)}" placeholder="Adres, yer adı ya da koordinat" aria-label="Adres, yer adı, koordinat ya da harita bağlantısı" aria-describedby="place-note" autocomplete="off"><button>Ara</button></form>
+  const n = r.stops.length;
+  box.innerHTML = `<h2><label for="place">Durak ekle</label></h2>
+    <form id="place-form"><input type="text" id="place" value="${esc(search.text)}" placeholder="Adres, yer adı ya da koordinat" aria-describedby="place-note" autocomplete="off"><button>Ara</button></form>
     <p class="note" id="place-note" role="status">${esc(search.note)}</p>
     <ul class="results">${search.results.map((p, i) => `<li><button type="button" data-act="place" data-i="${i}">${esc(p.name)}<small>${esc(p.detail)}</small>${p.approximate ? '<small class="warn">Kapı numarası bulunamadı, konum yaklaşık</small>' : ""}</button></li>`).join("")}</ul>
-    <button class="small" data-act="pick">Haritadan yer seç</button>
-    <p class="note">Google Haritalar bağlantısı ya da koordinat (41.0091, 29.0496) da yapıştırabilirsiniz. Haritada boş bir yere tıklamak yeni durak ekler; var olan bir durağa tıklamak onu rotaya ekler ya da çıkarır. Rota depoda başlar ve biter.</p>
-    <p class="note">Yazdığınız adres, aranmak üzere OpenStreetMap'in Nominatim servisine gönderilir.</p>
-    <select id="add-stop" aria-label="Listeden durak ekle"${free.length ? "" : " disabled"}><option value="">Listeden durak ekle…</option>${free.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("")}</select>
-    <div class="row" style="margin-top:8px"><button class="small" data-act="all"${free.length ? "" : " disabled"}>Tüm durakları ekle</button><button class="small danger" data-act="clear"${ids.length ? "" : " disabled"}>Durakları temizle</button></div>`;
-  listBox.innerHTML = `<h2>Durak sırası (${ids.length})</h2><ol class="stops">${ids.map((id, i) => `<li data-i="${i}"><input type="number" min="1" max="${ids.length}" value="${i + 1}" aria-label="${esc(name.get(id))} sırası"><span title="${esc(name.get(id))}">${esc(name.get(id))}</span><button class="small" data-act="up" aria-label="Yukarı taşı"${i ? "" : " disabled"}>↑</button><button class="small" data-act="down" aria-label="Aşağı taşı"${i < ids.length - 1 ? "" : " disabled"}>↓</button><button class="small danger" data-act="remove" aria-label="Rotadan çıkar">✕</button></li>`).join("")}</ol>
-    <button data-act="finish">Düzenlemeyi bitir</button>`;
+    <button class="small" data-act="pick" aria-pressed="${picking}">${picking ? "Haritadan eklemeyi bitir" : "Haritadan ekle"}</button>
+    <p class="note">Google Haritalar bağlantısı ya da koordinat (41.0091, 29.0496) da yapıştırabilirsiniz. Yazdığınız adres, aranmak üzere OpenStreetMap'in Nominatim servisine gönderilir.</p>`;
+  listBox.innerHTML = `<h2>Kendi sıram (${n} durak)</h2>${n ? '<p class="note">Rota 1. durakta başlar ve orada biter.</p>' : ""}
+    <ol class="stops">${r.stops.map((s, i) => `<li data-i="${i}"><input type="number" min="1" max="${n}" value="${i + 1}" aria-label="${esc(s.name)} sırası"><span title="${esc(s.name)}">${esc(s.name)}</span><button class="small" data-act="up" aria-label="Yukarı taşı"${i ? "" : " disabled"}>↑</button><button class="small" data-act="down" aria-label="Aşağı taşı"${i < n - 1 ? "" : " disabled"}>↓</button><button class="small danger" data-act="remove" aria-label="Durağı çıkar">✕</button></li>`).join("")}</ol>
+    <h2><label for="route-name">Rota adı</label></h2><input type="text" id="route-name" maxlength="60" value="${esc(r.name)}">`;
 }
-
 function moveStop(from, to, act) {
-  const ids = inner(), [id] = ids.splice(from, 1);
-  to = Math.max(0, Math.min(ids.length, to));
-  ids.splice(to, 0, id);
-  setStops(ids);
+  const places = ownRoute().stops, [place] = places.splice(from, 1);
+  to = Math.max(0, Math.min(places.length, to));
+  places.splice(to, 0, place);
+  changed();
   const row = $("stop-list").querySelector(`li[data-i="${to}"]`);
   (row.querySelector(`[data-act="${act}"]:not(:disabled)`) ?? row.querySelector("input")).focus();
 }
-function toggleStop(id) {
-  if (id === 0) return;
-  const ids = inner();
-  setStops(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
-}
+
 // --- Adres, koordinat ya da harita bağlantısıyla durak ekleme ---
 let search = { route: null, text: "", note: "", results: [] }, lastSearch = 0;
 const SEARCH_HINT = "Mahalle ya da ilçe ekleyerek veya haritadan seçerek deneyin.";
@@ -422,7 +443,7 @@ function showSearch(update) {
   $("place").focus();
 }
 async function findPlace(text) {
-  const place = parsePlace(text), current = editing;
+  const place = parsePlace(text);
   if (!place) return showSearch({ text: "", note: "Bir adres, yer adı ya da koordinat yazın.", results: [] });
   if (place.error) return showSearch({ text, note: place.error, results: [] });
   if (!place.query) return addFound(place, text);
@@ -436,16 +457,16 @@ async function findPlace(text) {
     const res = await fetch(searchUrl(place.query, router.bounds), { signal: AbortSignal.timeout(15000) });
     if (!res.ok) throw new Error(res.status);
     const found = (await res.json()).map((item) => toResult(item, place.query));
-    if (editing !== current || search.request !== request) return;
+    if (!isOwn() || search.request !== request) return;
     const seen = new Set(), results = found.filter((p) => !seen.has(p.name + p.detail) && seen.add(p.name + p.detail));
     showSearch({ results, note: results.length ? "Eklemek istediğinizi seçin:" : `Kadıköy–Üsküdar çevresinde sonuç bulunamadı. ${SEARCH_HINT}` });
   } catch {
-    if (editing === current && search.request === request) showSearch({ note: "Adres araması şu anda çalışmıyor. Biraz sonra yeniden deneyin ya da haritadan seçin." });
+    if (isOwn() && search.request === request) showSearch({ note: "Adres araması şu anda çalışmıyor. Biraz sonra yeniden deneyin ya da haritadan seçin." });
   }
 }
 function addFound(place, text = search.text) {
   if (!addPlace(place.lat, place.lon, place.name)) return showSearch({ text, note: "Bu konum yol ağının dışında; Kadıköy–Üsküdar içinde bir yer seçin.", results: [] });
-  showSearch({ text: "", note: `${stops().at(-1).name} rotanın sonuna eklendi.`, results: [] });
+  showSearch({ text: "", note: `${stops().at(-1).name} eklendi.`, results: [] });
   if (ready) map.easeTo({ center: [place.lon, place.lat], zoom: Math.max(map.getZoom(), 15) });
 }
 
@@ -455,9 +476,8 @@ function addPlace(lat, lon, label) {
   const base = label || m.name || "Yeni durak", taken = new Set(stops().map((s) => s.name));
   let name = base;
   for (let i = 2; taken.has(name); i++) name = `${base} (${i})`;
-  const added = { id: newId("s"), name, ...place, road: m.road };
-  mine().stops.push(added);
-  setStops([...inner(), added.id]);
+  ownRoute().stops.push({ name, ...place, road: m.road });
+  changed();
   if (m.dist > 100) toast(`Durak eklendi, ancak en yakın uygun yol ${num(m.dist, 0)} m uzakta.`);
   return true;
 }
@@ -466,7 +486,7 @@ function addPlace(lat, lon, label) {
 const APPROACHES = {
   exact: ["Kesin çözüm", "Bütün olası sıraları hesaba katar (Held-Karp). Bulduğu tur bu yol ağında kanıtlı en kısa turdur; yalnızca az duraklı rotalarda çalışır."],
   iterated: ["Yinelemeli arama", "Bulduğu en iyi turun parçalarının yerini binlerce kez rastgele değiştirip yeniden kısaltır. En kısa olduğu kanıtlı değildir."],
-  ortools: ["OR-Tools (hazır sonuç)", "Google OR-Tools'un bu duraklar için önceden, 30 saniyede bulduğu tur. Tarayıcıda çalıştırılmaz."],
+  ortools: ["OR-Tools", "Google'ın rota çözücüsü (PATH_CHEAPEST_ARC + GUIDED_LOCAL_SEARCH). Süre sınırı içinde bulduğu en iyi turu verir; en kısa olduğu kanıtlı değildir."],
   multi_start: ["Çok başlangıçlı arama", "Her durağı ilk durak yaparak ayrı turlar kurar, durakları taşıyıp parçaları ters çevirerek kısaltır ve en iyisini alır."],
   two_opt: ["En yakın komşu + 2-opt", "En yakın komşu turunu, parçalarını ters çevirerek kısaltır."],
   insertion: ["En ucuz ekleme", "Her adımda, turu en az uzatan durağı en uygun yerine koyar."],
@@ -479,7 +499,7 @@ let worker = null, preview = null, opened = new Set(), analyzeTimer = null, want
 function solve(key, matrix) {
   if (solved.has(key) || pending.has(key)) return;
   pending.add(key);
-  const finish = (results) => { pending.delete(key); solved.set(key, results); analyze(); };
+  const finish = (results) => { pending.delete(key); solved.set(key, results); refresh(); };
   const direct = () => setTimeout(() => finish(solver.solveAll(matrix)), 0);
   if (worker === null) {
     try { worker = new Worker("solver.js"); worker.jobs = new Map(); } catch { worker = false; }
@@ -493,50 +513,79 @@ function solve(key, matrix) {
   worker.postMessage({ id: key, matrix });
 }
 
-// Seçili rotanın durakları için sonuçlar; durak sırası değil durak kümesi önemlidir.
+// Gerçek OR-Tools (yaklaşık 10 MB) yalnızca kendi rotasında ilk kez gerektiğinde iner.
+const ortools = new Map();
+let ortoolsWorker = null, ortoolsFailed = false, ortoolsRunning = null, ortoolsNext = null;
+function solveWithOrtools(key, matrix) {
+  if (ortools.has(key) || ortoolsRunning === key || ortoolsFailed) return;
+  if (ortoolsRunning) { ortoolsNext = { key, matrix }; return; } // hesap sürerken yalnızca en son durak kümesi bekletilir
+  const fail = (error) => {
+    console.warn("OR-Tools çalıştırılamadı:", error);
+    ortoolsFailed = true; ortoolsRunning = ortoolsNext = null;
+    if (isOwn()) refresh();
+  };
+  if (!ortoolsWorker) {
+    try { ortoolsWorker = new Worker("ortools.js", { type: "module" }); } catch (error) { return fail(error); }
+    ortoolsWorker.onerror = (e) => fail(e.message);
+    ortoolsWorker.onmessage = ({ data: { key: done, result, error } }) => {
+      if (error) return fail(error);
+      ortools.set(done, result); ortoolsRunning = null;
+      const next = ortoolsNext; ortoolsNext = null;
+      if (next) solveWithOrtools(next.key, next.matrix);
+      if (isOwn() && done === currentAnalysis()?.key) refresh();
+    };
+  }
+  ortoolsRunning = key;
+  ortoolsWorker.postMessage({ key, matrix });
+}
+
+// Gösterilen durak kümesinin sonuçları. Başlangıç sabittir; diğerlerinin kullanıcı sırası sonucu etkilemez.
 function currentAnalysis() {
-  const r = route();
-  if (!r) return null;
-  const ids = [0, ...r.tour.slice(1, -1).sort((a, b) => String(a).localeCompare(String(b), "en", { numeric: true }))];
-  const key = $("scenario").value + ":" + ids.join();
-  const rows = solved.get(key)?.map((x) => ({ id: x.id, ms: x.ms, tour: [...x.order.map((i) => ids[i]), 0], cost: x.cost }));
-  const ready = scenario().routes.ortools;
-  if (rows && ready.tour.length === r.tour.length && ready.tour.every((id) => ids.includes(id))) rows.push({ id: "ortools", tour: ready.tour, cost: ready.cost_m });
+  const all = stops();
+  if (!all.length) return null;
+  const place = (s) => s.lat + "," + s.lon;
+  const sorted = [all[0], ...all.slice(1).sort((a, b) => (place(a) < place(b) ? -1 : place(a) > place(b) ? 1 : a.id - b.id))];
+  const ids = sorted.map((s) => s.id), key = sorted.map(place).join(";");
+  const toRow = (x) => ({ ...x, tour: [...x.order.map((i) => ids[i]), 0] });
+  const rows = solved.get(key)?.map(toRow);
+  if (rows && !isOwn()) rows.push({ id: "ortools", tour: data[mode].routes.ortools.tour, cost: data[mode].routes.ortools.cost_m, seconds: 30 });
+  if (rows && isOwn() && ortools.has(key)) rows.push(toRow(ortools.get(key)));
   // 1 metreden küçük fark eşit sayılır; eşitlikte daha güçlü yaklaşım üstte
   if (rows) {
     const least = Math.min(...rows.map((x) => x.cost));
     rows.forEach((x) => (x.best = x.cost < least + 1));
     rows.sort((a, b) => (a.best && b.best ? 0 : a.cost - b.cost) || RANKS.indexOf(a.id) - RANKS.indexOf(b.id));
   }
-  return { r, ids, key, rows };
+  return { r: route(), ids, key, rows };
 }
 
 function analyze() {
   const box = $("compare"), a = currentAnalysis();
   clearTimeout(analyzeTimer);
   if (a?.key !== wanted) { wanted = a?.key; preview = null; opened = new Set(); }
-  if (!a) { box.innerHTML = ""; return render(); }
+  if (!a || !a.r) { box.innerHTML = ""; return render(); }
   const head = "<h2>En iyi rota analizi</h2>", count = a.ids.length - 1;
-  if (count < 2) box.innerHTML = head + '<p class="note">Rotaya en az iki durak ekleyince farklı yaklaşımlar denenir ve en iyisi burada gösterilir.</p>';
+  const needed = count > 1 && router && (!a.rows || (isOwn() && !ortools.has(a.key)));
+  if (needed) analyzeTimer = setTimeout(() => {
+    const byId = stopById(), matrix = router.matrix(a.ids.map((id) => matchOf(byId.get(id))));
+    solve(a.key, matrix);
+    if (isOwn()) solveWithOrtools(a.key, matrix);
+  }, 500);
+  if (count < 2) box.innerHTML = head + '<p class="note">Üç durak olunca (ilki başlangıç) OR-Tools, en yakın komşu ve diğer yaklaşımlar denenir, en iyisi burada gösterilir.</p>';
   else if (!a.rows && !router) box.innerHTML = head + '<button data-act="analyze">Yaklaşımları karşılaştır</button>';
-  else if (!a.rows) {
-    box.innerHTML = head + `<p class="note" role="status">${count} durak için yaklaşımlar deneniyor…</p>`;
-    if (!pending.has(a.key)) analyzeTimer = setTimeout(() => {
-      const byId = stopById();
-      solve(a.key, router.matrix(a.ids.map((id) => matchOf(byId.get(id)))));
-    }, 250);
-  } else {
+  else if (!a.rows) box.innerHTML = head + `<p class="note" role="status">${count + 1} durak için yaklaşımlar deneniyor…</p>`;
+  else {
     const [best] = a.rows, name = names(), byId = stopById(), saving = a.r.cost_m - best.cost;
     const same = a.rows.filter((x) => x.best).length - 1;
-    const buttons = (x) => `<div class="row"><button class="small" data-act="preview" data-m="${x.id}" aria-pressed="${preview === x.id}">Haritada göster</button>${a.r.custom && Math.abs(a.r.cost_m - x.cost) >= 1 ? `<button class="small" data-act="apply" data-m="${x.id}">Bu sırayı uygula</button>` : ""}<button class="small" data-act="add" data-m="${x.id}">Ayrı rota ekle</button></div>`;
+    const buttons = (x) => `<div class="row"><button class="small" data-act="preview" data-m="${x.id}" aria-pressed="${preview === x.id}">Haritada göster</button>${isOwn() && Math.abs(find(MINE).cost_m - x.cost) >= 1 ? `<button class="small" data-act="apply" data-m="${x.id}">Bu sırayı uygula</button>` : ""}</div>`;
     box.innerHTML = head + `<div class="best"><b>${APPROACHES[best.id][0]}</b> · ${km(best.cost)}
-      <p>${saving >= 1 ? `Seçili rotadan ${km(saving)} (%${num((100 * saving) / a.r.cost_m)}) daha kısa.` : "Seçili rota zaten bu uzunlukta."} ${best.id === "exact" ? "Bu duraklar için kanıtlı en kısa tur." : "Denenenlerin en iyisi; daha kısası olmadığı kanıtlı değildir."}${same ? ` ${same} yaklaşım daha aynı uzunluğa ulaştı.` : ""}</p>${buttons(best)}</div>
+      <p>${saving >= 1 ? `${esc(a.r.name)} rotasından ${km(saving)} (%${num((100 * saving) / a.r.cost_m)}) daha kısa.` : `${esc(a.r.name)} rotası zaten bu uzunlukta.`} ${best.id === "exact" ? "Bu duraklar için kanıtlı en kısa tur." : "Denenenlerin en iyisi; daha kısası olmadığı kanıtlı değildir."}${same ? ` ${same} yaklaşım daha aynı uzunluğa ulaştı.` : ""}${isOwn() && !ortools.has(a.key) && !ortoolsFailed ? " OR-Tools hâlâ hesaplıyor…" : ""}</p>${buttons(best)}</div>
       <p class="note">Denenen yaklaşımlar. Ayrıntı için satıra tıklayın.</p>` + a.rows.map((x) => {
       const legs = x.tour.slice(1).map((id, i) => ({ from: x.tour[i], to: id }));
       const long = router && legs.map((l) => ({ ...l, d: legBetween(byId.get(l.from), byId.get(l.to)).length_m })).reduce((p, q) => (q.d > p.d ? q : p));
       return `<details data-m="${x.id}"${opened.has(x.id) ? " open" : ""}><summary><span>${APPROACHES[x.id][0]}</span><span class="${x.best ? "win" : ""}">${km(x.cost)}</span><span class="${x.best ? "win" : ""}">${x.best ? "en iyi" : "+%" + num((100 * (x.cost - best.cost)) / best.cost)}</span></summary>
         <p>${APPROACHES[x.id][1]}</p>
-        <p>En iyiden farkı: ${x.best ? "yok" : km(x.cost - best.cost)}${long ? `<br>En uzun ayak: ${esc(name.get(long.from))} → ${esc(name.get(long.to))} (${km(long.d)})` : ""}${x.ms === undefined ? "" : `<br>Hesap süresi: ${x.ms < 1 ? "1 ms'den az" : num(x.ms, 0) + " ms"}`}</p>
+        <p>En iyiden farkı: ${x.best ? "yok" : km(x.cost - best.cost)}${long ? `<br>En uzun ayak: ${esc(name.get(long.from))} → ${esc(name.get(long.to))} (${km(long.d)})` : ""}${x.seconds ? `<br>Süre sınırı: ${x.seconds} sn` : ""}${x.ms === undefined || x.id === "ortools" ? "" : `<br>Hesap süresi: ${x.ms < 1 ? "1 ms'den az" : num(x.ms, 0) + " ms"}`}</p>
         <p>Sıra: ${x.tour.map((id) => esc(name.get(id))).join(" → ")}</p>${buttons(x)}</details>`;
     }).join("");
   }
@@ -552,16 +601,10 @@ $("compare").onclick = (e) => {
   const x = currentAnalysis().rows.find((row) => row.id === id);
   if (act === "preview") { stop(); dist = 0; focus = null; preview = preview === id ? null : id; analyze(); }
   if (act === "apply") {
-    const before = snapshot(), r = mine().custom.find((c) => c.id === active), old = find(active).cost_m;
-    r.tour = [...x.tour]; preview = null; changed();
+    const before = snapshot(), r = ownRoute(), old = find(MINE).cost_m;
+    r.stops = x.tour.slice(0, -1).map((i) => r.stops[i]); active = MINE; changed();
     toast(`${APPROACHES[id][0]} sırası uygulandı: ${km(Math.abs(old - x.cost))} ${x.cost < old ? "kısaldı" : "uzadı"}.`, before);
   }
-  if (act === "add") withRouter(() => {
-    const before = snapshot(), keep = active;
-    createRoute(`${route().name} · ${APPROACHES[id][0]}`, [...x.tour]);
-    active = keep; preview = null; changed();
-    toast("Ayrı rota olarak eklendi; soldaki listede görebilirsiniz.", before);
-  });
 };
 
 function toast(text, undo = null) {
@@ -570,7 +613,7 @@ function toast(text, undo = null) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => ($("toast").hidden = true), undo ? 12000 : 6000);
 }
-const snapshot = () => ({ key: $("scenario").value, state: JSON.stringify(mine()), active });
+const snapshot = () => ({ mode, state: JSON.stringify(saved), active });
 
 async function withRouter(action) {
   if (!router) {
@@ -580,69 +623,52 @@ async function withRouter(action) {
   }
   action();
 }
-function createRoute(name, tour) {
-  const m = mine(), used = m.custom.map((r) => r.color);
-  const color = CUSTOM_COLORS.find((c) => !used.includes(c)) ?? CUSTOM_COLORS[m.custom.length % CUSTOM_COLORS.length];
-  const taken = list.map((r) => r.name);
-  let unique = name;
-  for (let i = 2; taken.includes(unique); i++) unique = `${name} ${i}`;
-  const id = newId("r");
-  m.custom.push({ id, name: unique, color, tour });
-  active = id;
-  return id;
-}
-function startEdit(id) {
-  if (id === null || editing === id) { editing = null; return draw(); }
-  if (!find(id)?.custom) { // hazır rota kıyas için korunur, kopyası düzenlenir
-    const source = find(id);
-    id = createRoute(source.name + " (düzenlenmiş)", [...source.tour]);
-    toast(`${source.name} değişmedi; kopyasını düzenliyorsunuz.`);
-  }
-  active = editing = id; shown[id] = true;
-  document.querySelector('[data-tab="route"]').click();
-  changed();
-}
-function removeRoute(id) {
-  const r = find(id), before = snapshot(), m = mine();
-  if (r.custom) m.custom = m.custom.filter((x) => x.id !== id); else m.hidden.push(id);
-  changed();
-  toast(`“${r.name}” silindi.`, before);
-}
-
 $("routes").onclick = (e) => {
   const act = e.target.dataset.act, id = e.target.closest("[data-id]")?.dataset.id;
   if (!act || !id) return;
   if (act === "show") { shown[id] = e.target.checked; render(); }
-  if (act === "select") { if (editing && editing !== id) editing = null; active = id; focus = null; draw(); }
-  if (act === "edit") withRouter(() => startEdit(id));
-  if (act === "copy") withRouter(() => { const r = find(id); editing = null; createRoute(r.name + " (kopya)", [...r.tour]); changed(); });
-  if (act === "delete") removeRoute(id);
+  if (act === "select") { active = id; focus = null; preview = null; cards(); analyze(); longest(); render(); }
+  if (act === "delete") {
+    const before = snapshot(), name = NAMES[id];
+    saved.hidden[mode] = [...(saved.hidden[mode] ?? []), id];
+    changed(); toast(`“${name}” silindi.`, before);
+  }
 };
-$("new").onclick = () => withRouter(() => startEdit((() => { const id = createRoute("Rotam", [0, 0]); rebuild(); return id; })()));
-$("restore").onclick = () => { mine().hidden = []; changed(); };
+$("new").onclick = () => { addOwn("Rotam", []); picking = true; active = MINE; changed(); };
+$("own-route").onchange = (e) => { saved.current = e.target.value; active = MINE; changed(); fitStops(); };
+$("delete").onclick = () => {
+  const before = snapshot(), r = ownRoute();
+  saved.own = saved.own.filter((x) => x !== r); saved.current = null;
+  if (!saved.own.length) addOwn("Rotam", []);
+  active = MINE; changed(); toast(`“${r.name}” silindi.`, before);
+};
+$("copy").onclick = () => {
+  const byId = stopById(), r = route();
+  addOwn(`${r.name} (kopya)`, r.tour.slice(0, -1).map((id) => byId.get(id)));
+  save(); setMode(OWN);
+};
+$("restore").onclick = () => { saved.hidden[mode] = []; changed(); };
 $("undo").onclick = () => {
   if (!undoState) return;
-  $("scenario").value = undoState.key;
-  saved[undoState.key] = JSON.parse(undoState.state);
-  active = undoState.active; $("toast").hidden = true;
+  mode = undoState.mode; saved = JSON.parse(undoState.state); active = undoState.active;
+  $("toast").hidden = true;
   changed();
 };
 $("editor").onclick = $("stop-list").onclick = (e) => {
   const button = e.target.closest("[data-act]"), act = button?.dataset.act, i = +e.target.closest("li")?.dataset.i;
-  if (act === "place") addFound(search.results[+button.dataset.i]);
-  if (act === "finish") startEdit(null);
-  if (act === "pick") { Object.assign(search, { note: "", results: [] }); editor(); $("map").scrollIntoView({ behavior: "smooth", block: "center" }); toast("Haritada durağın olacağı yere tıklayın."); }
+  if (act === "place") withRouter(() => addFound(search.results[+button.dataset.i]));
+  if (act === "pick") {
+    picking = !picking; Object.assign(search, { note: "", results: [] }); draw();
+    if (picking) $("map").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
   if (act === "up") moveStop(i, i - 1, act);
   if (act === "down") moveStop(i, i + 1, act);
-  if (act === "remove") setStops(inner().filter((_, k) => k !== i));
-  if (act === "all") { const ids = inner(); setStops([...ids, ...stops().map((s) => s.id).filter((id) => id !== 0 && !ids.includes(id))]); }
-  if (act === "clear") { const before = snapshot(); setStops([]); toast("Duraklar temizlendi.", before); }
+  if (act === "remove") { const before = snapshot(), [gone] = ownRoute().stops.splice(i, 1); changed(); toast(`“${gone.name}” çıkarıldı.`, before); }
 };
-$("editor").onsubmit = (e) => { e.preventDefault(); findPlace($("place").value); };
+$("editor").onsubmit = (e) => { e.preventDefault(); const text = $("place").value; withRouter(() => findPlace(text)); };
 $("editor").oninput = (e) => { if (e.target.id === "place") search.text = e.target.value; };
 $("editor").onchange = $("stop-list").onchange = (e) => {
-  if (e.target.id === "route-name") { target().name = e.target.value.trim() || "Rotam"; save(); rebuild(); draw(); }
-  else if (e.target.id === "add-stop") { const s = stops().find((x) => String(x.id) === e.target.value); if (s) toggleStop(s.id); }
+  if (e.target.id === "route-name") { ownRoute().name = e.target.value.trim() || "Rotam"; save(); cards(); }
   else if (e.target.type === "number") moveStop(+e.target.closest("li").dataset.i, (Math.round(+e.target.value) || 1) - 1, "");
 };
 
@@ -654,7 +680,7 @@ function tick(now) {
   render();
   frame = requestAnimationFrame(tick);
 }
-function goTo(d) { if (editing || preview) { editing = preview = null; cards(); editor(); analyze(); } focus = null; dist = Math.max(0, Math.min(total(), d)); render(); }
+function goTo(d) { if (picking || preview) { picking = false; preview = null; cards(); editor(); analyze(); } focus = null; dist = Math.max(0, Math.min(total(), d)); render(); }
 
 function longest() {
   const name = names();
@@ -669,7 +695,12 @@ function bars(title, rows, unit) {
 }
 
 function panels() {
-  const synthetic = $("scenario").value === "synthetic";
+  if (isOwn()) {
+    $("analysis").innerHTML = '<p class="note">Kendi rotanızın karşılaştırması “Rota” sekmesindedir. Yol türü, ilçe ve duyarlılık analizleri yalnızca hazır duraklar için hesaplandı.</p>';
+    $("quality").innerHTML = "<h2>Durakların yola uzaklığı</h2>" + (router && stops().length ? "<table><tbody>" + stops().map((s) => `<tr><td>${esc(s.name)}</td><td>${num(matchOf(s).dist, 0)} m</td></tr>`).join("") + "</tbody></table>" : '<p class="note">Henüz durak yok.</p>');
+    return;
+  }
+  const synthetic = mode === "synthetic";
   const seeds = synthetic ? extra.comparison : extra.pharmacy;
   let html = "<h2>Beş tohumda sonuç</h2><table><thead><tr><th>Tohum</th><th>En yakın (km)</th><th>OR-Tools (km)</th><th>Fark</th></tr></thead><tbody>" +
     seeds.map((r) => `<tr><td>${r.seed}</td><td>${num(r.nn_km ?? r.nearest_neighbor_km)}</td><td>${num(r.ortools_km)}</td><td>%${num(r.diff_pct)}</td></tr>`).join("") + "</tbody></table>";
@@ -699,22 +730,25 @@ function panels() {
   }
 }
 
-async function showScenario() {
-  stop(); dist = 0; focus = null; editing = null; active = null;
-  rebuild(); draw();
-  if (ready) fit(scenario().stops.map((s) => [s.lon, s.lat]));
-  if (extra.comparison) panels();
-  if (mine().custom.length && !router) withRouter(draw);
+function fitStops() {
+  const shownStops = stops().length ? stops() : data.synthetic.stops;
+  if (ready) fit(shownStops.map((s) => [s.lon, s.lat]));
 }
-
-$("scenario").onchange = showScenario;
+function setMode(next) {
+  stop(); dist = 0; focus = null; preview = null; active = null; mode = next;
+  if (isOwn() && !saved.own.length) addOwn("Rotam", []);
+  picking = isOwn() && !ownRoute().stops.length;
+  rebuild(); draw(); fitStops();
+  if (isOwn() && !router) withRouter(draw);
+}
+document.querySelectorAll("[data-scenario]").forEach((b) => (b.onclick = () => { if (b.dataset.scenario !== mode) setMode(b.dataset.scenario); }));
 $("prev").onclick = () => { stop(); goTo([...lines[active].ends].reverse().find((e) => e < dist - 1) ?? 0); };
 $("next").onclick = () => { stop(); goTo(lines[active].ends.find((e) => e > dist + 1) ?? total()); };
 $("step").oninput = (e) => { stop(); goTo((total() * e.target.value) / 1000); };
 $("play").onclick = () => {
   if (frame) return stop();
   preview = null;
-  if (editing) startEdit(null); else analyze();
+  picking = false; cards(); editor(); analyze();
   if (dist >= total()) dist = 0;
   focus = null; last = performance.now();
   $("play").textContent = "Duraklat";
@@ -735,7 +769,7 @@ const openLeg = (e) => {
 };
 $("legs").onclick = openLeg;
 $("legs").onkeydown = (e) => { if (e.key === "Enter") openLeg(e); };
-map.on("load", () => { setupLayers(); ready = true; if (data) { fit(scenario().stops.map((s) => [s.lon, s.lat])); render(); } });
+map.on("load", () => { setupLayers(); ready = true; if (data) { fitStops(); render(); } });
 document.querySelectorAll("[data-tab]").forEach((tab) => (tab.onclick = () => {
   document.querySelectorAll("[data-tab]").forEach((t) => {
     t.setAttribute("aria-selected", t === tab);
@@ -754,8 +788,8 @@ async function get(file) {
 (async () => {
   try {
     data = await get("web_data.json");
-    Object.entries(data).forEach(([k, v]) => $("scenario").add(new Option(v.label, k)));
-    showScenario();
+    loadSaved();
+    setMode("synthetic");
     const files = { comparison: "comparison.csv", pharmacy: "pharmacy_comparison.csv", sensitivity: "sensitivity_summary.json", analysis: "analysis.json",
       district: "district_summary.csv", districtRoute: "route_by_district.csv", quality: "pharmacy_quality.csv", pharmacyDistrict: "pharmacy_district_summary.csv" };
     const loaded = await Promise.all(Object.values(files).map(get));

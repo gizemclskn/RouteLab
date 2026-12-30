@@ -18,29 +18,30 @@ Kadıköy–Üsküdar yol ağında tek araçlı, kapalı tur rotası. En yakın 
 
 > Bu sayfadaki ekran görüntüleri, GIF, QGIS ve ArcGIS haritaları eski eşleştirme yöntemiyle (en yakın düğüm) üretildi ve henüz yenilenmedi. Etkileşimli sayfanın verisi ve aşağıdaki sayılar yeni yönteme (en yakın yol kenarı) aittir.
 
-## Rotaları düzenleme
+## Sayfada üç rota kaynağı
 
-Etkileşimli sayfada ziyaretçi rotalara müdahale edebilir:
+Etkileşimli sayfa üç alternatiften birini gösterir:
 
-- **Ekleme:** "+ Yeni rota" ile boş bir rota açılır. Haritadaki duraklara tıklanarak ya da boş bir yere tıklayıp yeni durak eklenerek kurulur. Var olan bir rota da kopyalanabilir.
-- **Konumla ekleme:** Adres ya da yer adı aranabilir; koordinat veya uzun Google Haritalar bağlantısı yapıştırılabilir. Kısa bağlantılar (`maps.app.goo.gl`) tarayıcıda çözülemez. Aranan metin OpenStreetMap'in Nominatim servisine gönderilir; OSM'de olmayan kapı numaralarında konum yaklaşıktır ve sayfa bunu belirtir (`places.js`).
-- **Düzenleme:** Durak eklenir, çıkarılır, sırası değiştirilir; durak değiştikçe en iyi sıra yeniden aranır (aşağıda). Hazır rotalar (OR-Tools, en yakın komşu) kıyas için korunur, düzenlenince kopyaları açılır.
-- **Silme:** Her rota silinebilir. Silme hemen geri alınabilir; hazır rotalar sonradan da geri getirilebilir.
+- **Sentetik** ve **Eczaneler:** Bu README'deki hazır duraklar ve kayıtlı iki rota (OR-Tools, en yakın komşu). Rotalar gizlenebilir, silinip geri getirilebilir ya da "Kendi rotama kopyala" ile düzenlenmek üzere kopyalanabilir.
+- **Kendi rotam:** Yalnızca kullanıcının eklediği duraklar görünür. İlk durak başlangıç ve bitiştir. Üç durak olunca aynı duraklar için OR-Tools ve en yakın komşu rotaları hesaplanır ve kullanıcının sırasıyla karşılaştırılır. Birden çok rota kaydedilebilir ve silinebilir.
 
-Mesafeler tarayıcıda, aynı yol ağı ve aynı eşleştirme kurallarıyla hesaplanır (`router.js`, `outputs/web_network.json`). Testler sonucu Python matrisiyle karşılaştırır. Değişiklikler yalnızca o tarayıcıda saklanır; başkaları görmez ve repodaki sonuçlar değişmez.
+**Durak ekleme:** Haritaya tıklanabilir, adres ya da yer adı aranabilir, koordinat veya uzun Google Haritalar bağlantısı yapıştırılabilir. Kısa bağlantılar (`maps.app.goo.gl`) tarayıcıda çözülemez. Aranan metin OpenStreetMap'in Nominatim servisine gönderilir; OSM'de olmayan kapı numaralarında konum yaklaşıktır ve sayfa bunu belirtir (`places.js`).
 
-**En iyi rota analizi:** Rotada en az iki durak olunca sayfa aynı duraklar için farklı yaklaşımları dener (`solver.js`), en kısasını öne çıkarır ve hepsini km, fark, en uzun ayak, hesap süresi ve durak sırasıyla listeler. Her sonuç haritada gösterilebilir, rotaya uygulanabilir ya da ayrı rota olarak eklenebilir.
+**Hesaplama:** Mesafeler tarayıcıda, aynı yol ağı ve aynı eşleştirme kurallarıyla bulunur (`router.js`, `outputs/web_network.json`); testler sonucu Python matrisiyle karşılaştırır. Rotalar yalnızca o tarayıcıda saklanır; başkaları görmez ve repodaki sonuçlar değişmez.
+
+**En iyi rota analizi:** Aynı duraklar için şu yaklaşımlar denenir; en kısası öne çıkarılır, hepsi km, fark, en uzun ayak ve durak sırasıyla listelenir.
 
 | Yaklaşım | Not |
 | --- | --- |
+| OR-Tools | Google'ın çözücüsünün WebAssembly derlemesi (`ortools.js`, `vendor/routing-wasm`). Python'daki ayarlar; süre sınırı ilk durak hariç 13 durağa kadar 1 sn, fazlasında 5 sn |
 | En yakın komşu | Python'daki yöntemle aynı turu verir (test ediliyor) |
 | En ucuz ekleme | Turu en az uzatan durağı ekler |
 | En yakın komşu + 2-opt | İlk turu parça çevirerek kısaltır |
 | Çok başlangıçlı arama | Her duraktan başlar; durak taşıma ve 2-opt |
 | Yinelemeli arama | 13'ten çok durakta; sabit tohumlu rastgele değişikliklerle arar |
-| Kesin çözüm (Held-Karp) | 13 durağa kadar; bulduğu tur kanıtlı en kısadır |
+| Kesin çözüm (Held-Karp) | 13 durağa kadar; bulduğu tur bu yol ağında kanıtlı en kısadır |
 
-Yinelemeli arama iki hazır senaryoda da OR-Tools'un bulduğu uzunluğa ulaştı (60,97 ve 57,06 km). 13'ten çok durakta sonuç kanıtlı optimum değildir.
+OR-Tools dosyası büyüktür (tarayıcıya göre 10-16 MB) ve yalnızca "Kendi rotam"da ilk hesapta iner. 13'ten çok durakta sonuç kanıtlı optimum değildir.
 
 ## QGIS haritası
 
