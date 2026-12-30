@@ -17,6 +17,7 @@
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
 <script src="router.js"></script>
 <script src="places.js"></script>
+<script src="solver.js"></script>
 <style>
   :root { --bg:#0a0f1a; --panel:rgba(14,21,35,.86); --ink:#e8eef8; --muted:#8fa0bb; --line:rgba(148,170,210,.18); --nn:#ff9f43; --or:#2ee6c5; }
   * { box-sizing: border-box; }
@@ -57,6 +58,12 @@
   .results { list-style: none; margin: 6px 0; padding: 0; }
   .results button { width: 100%; text-align: left; margin-top: 4px; }
   .results small { display: block; color: var(--muted); } .results .warn { color: #ffd43b; }
+  .best { border: 1px solid var(--or); border-radius: 12px; padding: 10px 12px; margin: 8px 0; }
+  .best b { color: var(--or); } .best p { margin: 4px 0 8px; }
+  details { border-bottom: 1px solid var(--line); padding: 7px 0; }
+  summary { display: flex; gap: 8px; cursor: pointer; } summary::before { content: "▸"; color: var(--muted); } details[open] summary::before { content: "▾"; }
+  summary span:first-of-type { flex: 1; } summary .win { color: var(--or); font-weight: 700; }
+  details p { margin: 6px 0; font-size: 13px; }
   .stops { list-style: none; margin: 8px 0; padding: 0; }
   .stops li { display: flex; align-items: center; gap: 6px; padding: 5px 0; border-bottom: 1px solid var(--line); }
   .stops span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -123,8 +130,10 @@
     <button role="tab" data-tab="quality" aria-selected="false">Veri</button>
   </nav>
   <section id="route">
-    <div id="editor" class="editor" hidden></div>
     <h2>Seçili rota: <span id="active-name">–</span></h2>
+    <div id="editor" class="editor" hidden></div>
+    <div id="compare"></div>
+    <div id="stop-list" class="editor" hidden></div>
     <h2>En uzun ayaklar</h2>
     <table><tbody class="click" id="legs"></tbody></table>
     <p class="note">Satıra tıklayınca ayak haritada açılır.</p>
@@ -214,7 +223,7 @@ function rebuild() {
 }
 // Rotalar değişince: kaydet, yeniden hesapla, her yeri çiz.
 function changed() { save(); stop(); dist = 0; focus = null; rebuild(); draw(); }
-function draw() { cards(); editor(); longest(); render(); }
+function draw() { cards(); editor(); analyze(); longest(); render(); }
 
 const meters = ([lat1, lon1], [lat2, lon2]) => Math.hypot((lat2 - lat1) * 111320, (lon2 - lon1) * 111320 * Math.cos((lat1 * Math.PI) / 180));
 
@@ -261,6 +270,8 @@ function setupLayers() {
   add("glow", ["get", "color"], 14, 0.25);
   add("done", ["get", "color"], 4, 1);
   add("focus", "#ff4d6d", 7, 1);
+  add("preview", "#ffffff", 4, 0.95);
+  map.setPaintProperty("preview", "line-dasharray", [2, 1.5]);
   // Bina ile yoldaki durak arasındaki bağlantı (araç rotasına dahil değildir)
   map.addSource("access", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
   map.addLayer({ id: "access", type: "line", source: "access", paint: { "line-color": "#fff", "line-width": 2, "line-opacity": 0.8, "line-dasharray": [1.5, 1.5] } });
@@ -325,6 +336,8 @@ function render() {
     map.getSource("plan").setData(collection(plan));
     map.getSource("glow").setData(collection(done));
     map.getSource("done").setData(collection(done));
+    const shownRow = preview && currentAnalysis()?.rows?.find((x) => x.id === preview), byId = shownRow && stopById();
+    map.getSource("preview").setData(line(!shownRow ? [] : shownRow.tour.slice(1).flatMap((id, i) => legBetween(byId.get(shownRow.tour[i]), byId.get(id)).path.map(([lat, lon]) => [lon, lat]))));
     map.getSource("focus").setData(line(focus === null ? [] : current.legs[focus].path.map(([lat, lon]) => [lon, lat])));
     map.getSource("access").setData(collection(stops().filter((s) => s.road).map((s) => line([[s.lon, s.lat], [s.road[1], s.road[0]]]))));
     map.getSource("stops").setData(collection(stops().map((s) => {
@@ -369,13 +382,13 @@ const inner = () => target().tour.slice(1, -1);
 function setStops(ids) { target().tour = [0, ...ids, 0]; changed(); }
 
 function editor() {
-  const box = $("editor"), r = editing && find(editing);
-  box.hidden = !r;
+  const box = $("editor"), listBox = $("stop-list"), r = editing && find(editing);
+  box.hidden = listBox.hidden = !r;
   if (!r || search.route !== editing) search = { route: editing, text: "", note: "", results: [] };
-  if (!r) { box.innerHTML = ""; return; }
+  if (!r) { box.innerHTML = listBox.innerHTML = ""; return; }
   const name = names(), ids = r.tour.slice(1, -1), free = stops().filter((s) => !r.tour.includes(s.id));
   box.innerHTML = `<h2><label for="route-name">Rota adı</label></h2><input type="text" id="route-name" maxlength="60" value="${esc(r.name)}">
-    <h2>Duraklar (${ids.length})</h2>
+    <h2>Durak ekle</h2>
     <form id="place-form"><input type="text" id="place" value="${esc(search.text)}" placeholder="Adres, yer adı ya da koordinat" aria-label="Adres, yer adı, koordinat ya da harita bağlantısı" aria-describedby="place-note" autocomplete="off"><button>Ara</button></form>
     <p class="note" id="place-note" role="status">${esc(search.note)}</p>
     <ul class="results">${search.results.map((p, i) => `<li><button type="button" data-act="place" data-i="${i}">${esc(p.name)}<small>${esc(p.detail)}</small>${p.approximate ? '<small class="warn">Kapı numarası bulunamadı, konum yaklaşık</small>' : ""}</button></li>`).join("")}</ul>
@@ -383,8 +396,8 @@ function editor() {
     <p class="note">Google Haritalar bağlantısı ya da koordinat (41.0091, 29.0496) da yapıştırabilirsiniz. Haritada boş bir yere tıklamak yeni durak ekler; var olan bir durağa tıklamak onu rotaya ekler ya da çıkarır. Rota depoda başlar ve biter.</p>
     <p class="note">Yazdığınız adres, aranmak üzere OpenStreetMap'in Nominatim servisine gönderilir.</p>
     <select id="add-stop" aria-label="Listeden durak ekle"${free.length ? "" : " disabled"}><option value="">Listeden durak ekle…</option>${free.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("")}</select>
-    <div class="row" style="margin-top:8px"><button class="small" data-act="sort"${ids.length > 1 ? "" : " disabled"}>Kısa sıraya diz</button><button class="small" data-act="all"${free.length ? "" : " disabled"}>Tüm durakları ekle</button><button class="small danger" data-act="clear"${ids.length ? "" : " disabled"}>Durakları temizle</button></div>
-    <ol class="stops">${ids.map((id, i) => `<li data-i="${i}"><input type="number" min="1" max="${ids.length}" value="${i + 1}" aria-label="${esc(name.get(id))} sırası"><span title="${esc(name.get(id))}">${esc(name.get(id))}</span><button class="small" data-act="up" aria-label="Yukarı taşı"${i ? "" : " disabled"}>↑</button><button class="small" data-act="down" aria-label="Aşağı taşı"${i < ids.length - 1 ? "" : " disabled"}>↓</button><button class="small danger" data-act="remove" aria-label="Rotadan çıkar">✕</button></li>`).join("")}</ol>
+    <div class="row" style="margin-top:8px"><button class="small" data-act="all"${free.length ? "" : " disabled"}>Tüm durakları ekle</button><button class="small danger" data-act="clear"${ids.length ? "" : " disabled"}>Durakları temizle</button></div>`;
+  listBox.innerHTML = `<h2>Durak sırası (${ids.length})</h2><ol class="stops">${ids.map((id, i) => `<li data-i="${i}"><input type="number" min="1" max="${ids.length}" value="${i + 1}" aria-label="${esc(name.get(id))} sırası"><span title="${esc(name.get(id))}">${esc(name.get(id))}</span><button class="small" data-act="up" aria-label="Yukarı taşı"${i ? "" : " disabled"}>↑</button><button class="small" data-act="down" aria-label="Aşağı taşı"${i < ids.length - 1 ? "" : " disabled"}>↓</button><button class="small danger" data-act="remove" aria-label="Rotadan çıkar">✕</button></li>`).join("")}</ol>
     <button data-act="finish">Düzenlemeyi bitir</button>`;
 }
 
@@ -393,7 +406,7 @@ function moveStop(from, to, act) {
   to = Math.max(0, Math.min(ids.length, to));
   ids.splice(to, 0, id);
   setStops(ids);
-  const row = $("editor").querySelector(`li[data-i="${to}"]`);
+  const row = $("stop-list").querySelector(`li[data-i="${to}"]`);
   (row.querySelector(`[data-act="${act}"]:not(:disabled)`) ?? row.querySelector("input")).focus();
 }
 function toggleStop(id) {
@@ -448,6 +461,108 @@ function addPlace(lat, lon, label) {
   if (m.dist > 100) toast(`Durak eklendi, ancak en yakın uygun yol ${num(m.dist, 0)} m uzakta.`);
   return true;
 }
+
+// --- Yaklaşımların karşılaştırılması ---
+const APPROACHES = {
+  exact: ["Kesin çözüm", "Bütün olası sıraları hesaba katar (Held-Karp). Bulduğu tur bu yol ağında kanıtlı en kısa turdur; yalnızca az duraklı rotalarda çalışır."],
+  iterated: ["Yinelemeli arama", "Bulduğu en iyi turun parçalarının yerini binlerce kez rastgele değiştirip yeniden kısaltır. En kısa olduğu kanıtlı değildir."],
+  ortools: ["OR-Tools (hazır sonuç)", "Google OR-Tools'un bu duraklar için önceden, 30 saniyede bulduğu tur. Tarayıcıda çalıştırılmaz."],
+  multi_start: ["Çok başlangıçlı arama", "Her durağı ilk durak yaparak ayrı turlar kurar, durakları taşıyıp parçaları ters çevirerek kısaltır ve en iyisini alır."],
+  two_opt: ["En yakın komşu + 2-opt", "En yakın komşu turunu, parçalarını ters çevirerek kısaltır."],
+  insertion: ["En ucuz ekleme", "Her adımda, turu en az uzatan durağı en uygun yerine koyar."],
+  nearest: ["En yakın komşu", "Her adımda en yakın durağa gider. Hızlıdır ama uzak durakları sona bırakabilir."],
+};
+const RANKS = Object.keys(APPROACHES);
+const solved = new Map(), pending = new Set();
+let worker = null, preview = null, opened = new Set(), analyzeTimer = null, wanted = null;
+
+function solve(key, matrix) {
+  if (solved.has(key) || pending.has(key)) return;
+  pending.add(key);
+  const finish = (results) => { pending.delete(key); solved.set(key, results); analyze(); };
+  const direct = () => setTimeout(() => finish(solver.solveAll(matrix)), 0);
+  if (worker === null) {
+    try { worker = new Worker("solver.js"); worker.jobs = new Map(); } catch { worker = false; }
+    if (worker) {
+      worker.onmessage = (e) => { const job = worker.jobs.get(e.data.id); worker.jobs.delete(e.data.id); job.finish(e.data.results); };
+      worker.onerror = () => { const jobs = [...worker.jobs.values()]; worker = false; jobs.forEach((job) => job.direct()); };
+    }
+  }
+  if (!worker) return direct();
+  worker.jobs.set(key, { finish, direct });
+  worker.postMessage({ id: key, matrix });
+}
+
+// Seçili rotanın durakları için sonuçlar; durak sırası değil durak kümesi önemlidir.
+function currentAnalysis() {
+  const r = route();
+  if (!r) return null;
+  const ids = [0, ...r.tour.slice(1, -1).sort((a, b) => String(a).localeCompare(String(b), "en", { numeric: true }))];
+  const key = $("scenario").value + ":" + ids.join();
+  const rows = solved.get(key)?.map((x) => ({ id: x.id, ms: x.ms, tour: [...x.order.map((i) => ids[i]), 0], cost: x.cost }));
+  const ready = scenario().routes.ortools;
+  if (rows && ready.tour.length === r.tour.length && ready.tour.every((id) => ids.includes(id))) rows.push({ id: "ortools", tour: ready.tour, cost: ready.cost_m });
+  // 1 metreden küçük fark eşit sayılır; eşitlikte daha güçlü yaklaşım üstte
+  if (rows) {
+    const least = Math.min(...rows.map((x) => x.cost));
+    rows.forEach((x) => (x.best = x.cost < least + 1));
+    rows.sort((a, b) => (a.best && b.best ? 0 : a.cost - b.cost) || RANKS.indexOf(a.id) - RANKS.indexOf(b.id));
+  }
+  return { r, ids, key, rows };
+}
+
+function analyze() {
+  const box = $("compare"), a = currentAnalysis();
+  clearTimeout(analyzeTimer);
+  if (a?.key !== wanted) { wanted = a?.key; preview = null; opened = new Set(); }
+  if (!a) { box.innerHTML = ""; return render(); }
+  const head = "<h2>En iyi rota analizi</h2>", count = a.ids.length - 1;
+  if (count < 2) box.innerHTML = head + '<p class="note">Rotaya en az iki durak ekleyince farklı yaklaşımlar denenir ve en iyisi burada gösterilir.</p>';
+  else if (!a.rows && !router) box.innerHTML = head + '<button data-act="analyze">Yaklaşımları karşılaştır</button>';
+  else if (!a.rows) {
+    box.innerHTML = head + `<p class="note" role="status">${count} durak için yaklaşımlar deneniyor…</p>`;
+    if (!pending.has(a.key)) analyzeTimer = setTimeout(() => {
+      const byId = stopById();
+      solve(a.key, router.matrix(a.ids.map((id) => matchOf(byId.get(id)))));
+    }, 250);
+  } else {
+    const [best] = a.rows, name = names(), byId = stopById(), saving = a.r.cost_m - best.cost;
+    const same = a.rows.filter((x) => x.best).length - 1;
+    const buttons = (x) => `<div class="row"><button class="small" data-act="preview" data-m="${x.id}" aria-pressed="${preview === x.id}">Haritada göster</button>${a.r.custom && Math.abs(a.r.cost_m - x.cost) >= 1 ? `<button class="small" data-act="apply" data-m="${x.id}">Bu sırayı uygula</button>` : ""}<button class="small" data-act="add" data-m="${x.id}">Ayrı rota ekle</button></div>`;
+    box.innerHTML = head + `<div class="best"><b>${APPROACHES[best.id][0]}</b> · ${km(best.cost)}
+      <p>${saving >= 1 ? `Seçili rotadan ${km(saving)} (%${num((100 * saving) / a.r.cost_m)}) daha kısa.` : "Seçili rota zaten bu uzunlukta."} ${best.id === "exact" ? "Bu duraklar için kanıtlı en kısa tur." : "Denenenlerin en iyisi; daha kısası olmadığı kanıtlı değildir."}${same ? ` ${same} yaklaşım daha aynı uzunluğa ulaştı.` : ""}</p>${buttons(best)}</div>
+      <p class="note">Denenen yaklaşımlar. Ayrıntı için satıra tıklayın.</p>` + a.rows.map((x) => {
+      const legs = x.tour.slice(1).map((id, i) => ({ from: x.tour[i], to: id }));
+      const long = router && legs.map((l) => ({ ...l, d: legBetween(byId.get(l.from), byId.get(l.to)).length_m })).reduce((p, q) => (q.d > p.d ? q : p));
+      return `<details data-m="${x.id}"${opened.has(x.id) ? " open" : ""}><summary><span>${APPROACHES[x.id][0]}</span><span class="${x.best ? "win" : ""}">${km(x.cost)}</span><span class="${x.best ? "win" : ""}">${x.best ? "en iyi" : "+%" + num((100 * (x.cost - best.cost)) / best.cost)}</span></summary>
+        <p>${APPROACHES[x.id][1]}</p>
+        <p>En iyiden farkı: ${x.best ? "yok" : km(x.cost - best.cost)}${long ? `<br>En uzun ayak: ${esc(name.get(long.from))} → ${esc(name.get(long.to))} (${km(long.d)})` : ""}${x.ms === undefined ? "" : `<br>Hesap süresi: ${x.ms < 1 ? "1 ms'den az" : num(x.ms, 0) + " ms"}`}</p>
+        <p>Sıra: ${x.tour.map((id) => esc(name.get(id))).join(" → ")}</p>${buttons(x)}</details>`;
+    }).join("");
+  }
+  render();
+}
+
+$("compare").addEventListener("toggle", (e) => { const id = e.target.dataset.m; if (e.target.open) opened.add(id); else opened.delete(id); }, true);
+$("compare").onclick = (e) => {
+  const button = e.target.closest("button[data-act]");
+  if (!button) return;
+  const { act, m: id } = button.dataset;
+  if (act === "analyze") return withRouter(draw);
+  const x = currentAnalysis().rows.find((row) => row.id === id);
+  if (act === "preview") { stop(); dist = 0; focus = null; preview = preview === id ? null : id; analyze(); }
+  if (act === "apply") {
+    const before = snapshot(), r = mine().custom.find((c) => c.id === active), old = find(active).cost_m;
+    r.tour = [...x.tour]; preview = null; changed();
+    toast(`${APPROACHES[id][0]} sırası uygulandı: ${km(Math.abs(old - x.cost))} ${x.cost < old ? "kısaldı" : "uzadı"}.`, before);
+  }
+  if (act === "add") withRouter(() => {
+    const before = snapshot(), keep = active;
+    createRoute(`${route().name} · ${APPROACHES[id][0]}`, [...x.tour]);
+    active = keep; preview = null; changed();
+    toast("Ayrı rota olarak eklendi; soldaki listede görebilirsiniz.", before);
+  });
+};
 
 function toast(text, undo = null) {
   undoState = undo;
@@ -512,7 +627,7 @@ $("undo").onclick = () => {
   active = undoState.active; $("toast").hidden = true;
   changed();
 };
-$("editor").onclick = (e) => {
+$("editor").onclick = $("stop-list").onclick = (e) => {
   const button = e.target.closest("[data-act]"), act = button?.dataset.act, i = +e.target.closest("li")?.dataset.i;
   if (act === "place") addFound(search.results[+button.dataset.i]);
   if (act === "finish") startEdit(null);
@@ -522,19 +637,10 @@ $("editor").onclick = (e) => {
   if (act === "remove") setStops(inner().filter((_, k) => k !== i));
   if (act === "all") { const ids = inner(); setStops([...ids, ...stops().map((s) => s.id).filter((id) => id !== 0 && !ids.includes(id))]); }
   if (act === "clear") { const before = snapshot(); setStops([]); toast("Duraklar temizlendi.", before); }
-  if (act === "sort") {
-    const before = snapshot(), byId = stopById(), ids = [0, ...inner()], old = find(editing).cost_m;
-    const order = router.optimize(ids.map((id) => matchOf(byId.get(id)))).map((k) => ids[k]).slice(1);
-    const tour = [0, ...order, 0].map((id) => byId.get(id));
-    const cost = tour.slice(1).reduce((sum, s, k) => sum + legBetween(tour[k], s).length_m, 0);
-    if (cost > old - 1) return toast("Daha kısa bir sıra bulunamadı.");
-    setStops(order);
-    toast(`Rota ${km(old - cost)} kısaldı.`, before);
-  }
 };
 $("editor").onsubmit = (e) => { e.preventDefault(); findPlace($("place").value); };
 $("editor").oninput = (e) => { if (e.target.id === "place") search.text = e.target.value; };
-$("editor").onchange = (e) => {
+$("editor").onchange = $("stop-list").onchange = (e) => {
   if (e.target.id === "route-name") { target().name = e.target.value.trim() || "Rotam"; save(); rebuild(); draw(); }
   else if (e.target.id === "add-stop") { const s = stops().find((x) => String(x.id) === e.target.value); if (s) toggleStop(s.id); }
   else if (e.target.type === "number") moveStop(+e.target.closest("li").dataset.i, (Math.round(+e.target.value) || 1) - 1, "");
@@ -548,7 +654,7 @@ function tick(now) {
   render();
   frame = requestAnimationFrame(tick);
 }
-function goTo(d) { if (editing) { editing = null; cards(); editor(); } focus = null; dist = Math.max(0, Math.min(total(), d)); render(); }
+function goTo(d) { if (editing || preview) { editing = preview = null; cards(); editor(); analyze(); } focus = null; dist = Math.max(0, Math.min(total(), d)); render(); }
 
 function longest() {
   const name = names();
@@ -607,7 +713,8 @@ $("next").onclick = () => { stop(); goTo(lines[active].ends.find((e) => e > dist
 $("step").oninput = (e) => { stop(); goTo((total() * e.target.value) / 1000); };
 $("play").onclick = () => {
   if (frame) return stop();
-  if (editing) startEdit(null);
+  preview = null;
+  if (editing) startEdit(null); else analyze();
   if (dist >= total()) dist = 0;
   focus = null; last = performance.now();
   $("play").textContent = "Duraklat";

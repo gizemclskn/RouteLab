@@ -24,10 +24,23 @@ Etkileşimli sayfada ziyaretçi rotalara müdahale edebilir:
 
 - **Ekleme:** "+ Yeni rota" ile boş bir rota açılır. Haritadaki duraklara tıklanarak ya da boş bir yere tıklayıp yeni durak eklenerek kurulur. Var olan bir rota da kopyalanabilir.
 - **Konumla ekleme:** Adres ya da yer adı aranabilir; koordinat veya uzun Google Haritalar bağlantısı yapıştırılabilir. Kısa bağlantılar (`maps.app.goo.gl`) tarayıcıda çözülemez. Aranan metin OpenStreetMap'in Nominatim servisine gönderilir; OSM'de olmayan kapı numaralarında konum yaklaşıktır ve sayfa bunu belirtir (`places.js`).
-- **Düzenleme:** Durak eklenir, çıkarılır, sırası değiştirilir; "Kısa sıraya diz" daha kısa bir sıra arar. Hazır rotalar (OR-Tools, en yakın komşu) kıyas için korunur, düzenlenince kopyaları açılır.
+- **Düzenleme:** Durak eklenir, çıkarılır, sırası değiştirilir; durak değiştikçe en iyi sıra yeniden aranır (aşağıda). Hazır rotalar (OR-Tools, en yakın komşu) kıyas için korunur, düzenlenince kopyaları açılır.
 - **Silme:** Her rota silinebilir. Silme hemen geri alınabilir; hazır rotalar sonradan da geri getirilebilir.
 
-Mesafeler tarayıcıda, aynı yol ağı ve aynı eşleştirme kurallarıyla hesaplanır (`router.js`, `outputs/web_network.json`). Testler sonucu Python matrisiyle karşılaştırır. "Kısa sıraya diz" OR-Tools değildir (en yakın komşu, durak taşıma ve 2-opt) ve optimumu garanti etmez. Değişiklikler yalnızca o tarayıcıda saklanır; başkaları görmez ve repodaki sonuçlar değişmez.
+Mesafeler tarayıcıda, aynı yol ağı ve aynı eşleştirme kurallarıyla hesaplanır (`router.js`, `outputs/web_network.json`). Testler sonucu Python matrisiyle karşılaştırır. Değişiklikler yalnızca o tarayıcıda saklanır; başkaları görmez ve repodaki sonuçlar değişmez.
+
+**En iyi rota analizi:** Rotada en az iki durak olunca sayfa aynı duraklar için farklı yaklaşımları dener (`solver.js`), en kısasını öne çıkarır ve hepsini km, fark, en uzun ayak, hesap süresi ve durak sırasıyla listeler. Her sonuç haritada gösterilebilir, rotaya uygulanabilir ya da ayrı rota olarak eklenebilir.
+
+| Yaklaşım | Not |
+| --- | --- |
+| En yakın komşu | Python'daki yöntemle aynı turu verir (test ediliyor) |
+| En ucuz ekleme | Turu en az uzatan durağı ekler |
+| En yakın komşu + 2-opt | İlk turu parça çevirerek kısaltır |
+| Çok başlangıçlı arama | Her duraktan başlar; durak taşıma ve 2-opt |
+| Yinelemeli arama | 13'ten çok durakta; sabit tohumlu rastgele değişikliklerle arar |
+| Kesin çözüm (Held-Karp) | 13 durağa kadar; bulduğu tur kanıtlı en kısadır |
+
+Yinelemeli arama iki hazır senaryoda da OR-Tools'un bulduğu uzunluğa ulaştı (60,97 ve 57,06 km). 13'ten çok durakta sonuç kanıtlı optimum değildir.
 
 ## QGIS haritası
 

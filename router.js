@@ -153,42 +153,7 @@
       return { length_m: length, path: path.length ? path : [a.road] };
     }
 
-    // Kısa kapalı tur: her duraktan başlayan en yakın komşu + durak taşıma + 2-opt. En iyisi döner; optimum garantisi yok.
-    // stops[0] depodur. Sonuç: stops sıralaması (indeksler), depo başta.
-    function optimize(stops) {
-      const size = stops.length;
-      if (size < 3) return stops.map((_, i) => i);
-      const m = stops.map((a) => stops.map((b) => distance(a, b)));
-      const cost = (t) => t.reduce((sum, s, i) => sum + m[s][t[(i + 1) % size]], 0);
-      const improve = (tour) => {
-        let best = cost(tour);
-        for (let improved = true; improved;) {
-          improved = false;
-          const attempt = (t) => { const c = cost(t); if (c < best - 0.01) { best = c; tour = t; improved = true; } };
-          for (let i = 1; i < size; i++) for (let j = i + 1; j < size; j++)
-            attempt([...tour.slice(0, i), ...tour.slice(i, j + 1).reverse(), ...tour.slice(j + 1)]);
-          for (let len = 1; len <= 3; len++) for (let i = 1; i + len <= size; i++) for (let j = 1; j <= size - len; j++) {
-            if (i === j) continue;
-            const rest = [...tour.slice(0, i), ...tour.slice(i + len)];
-            attempt([...rest.slice(0, j), ...tour.slice(i, i + len), ...rest.slice(j)]);
-          }
-        }
-        return [best, tour];
-      };
-      let winner = [Infinity, null];
-      for (let first = 1; first < size; first++) {
-        const tour = [0, first], left = new Set(stops.keys());
-        left.delete(0); left.delete(first);
-        while (left.size) {
-          const here = tour.at(-1);
-          const next = [...left].reduce((p, q) => (m[here][q] < m[here][p] ? q : p));
-          tour.push(next); left.delete(next);
-        }
-        const result = improve(tour);
-        if (result[0] < winner[0]) winner = result;
-      }
-      return winner[1];
-    }
+    const matrix = (stops) => stops.map((a) => stops.map((b) => distance(a, b)));
 
     // Ağın kapsadığı alan: [güney, batı, kuzey, doğu]
     const bounds = [Infinity, Infinity, -Infinity, -Infinity];
@@ -196,7 +161,7 @@
       bounds[k] = Math.min(bounds[k], v); bounds[k + 2] = Math.max(bounds[k + 2], v);
     });
 
-    return { match, distance, leg, optimize, bounds };
+    return { match, distance, leg, matrix, bounds };
   }
 
   if (typeof module !== "undefined") module.exports = { createRouter };
