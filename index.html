@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
 <script src="router.js"></script>
+<script src="places.js"></script>
 <style>
   :root { --bg:#0a0f1a; --panel:rgba(14,21,35,.86); --ink:#e8eef8; --muted:#8fa0bb; --line:rgba(148,170,210,.18); --nn:#ff9f43; --or:#2ee6c5; }
   * { box-sizing: border-box; }
@@ -52,6 +53,10 @@
   .live > .row { margin-top: 12px; }
   .editor input[type=text], .editor select { width: 100%; }
   input[type=text], input[type=number] { font: inherit; color: var(--ink); background: rgba(148,170,210,.12); border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; }
+  #place-form { display: flex; gap: 6px; } #place-form input { flex: 1; min-width: 0; }
+  .results { list-style: none; margin: 6px 0; padding: 0; }
+  .results button { width: 100%; text-align: left; margin-top: 4px; }
+  .results small { display: block; color: var(--muted); } .results .warn { color: #ffd43b; }
   .stops { list-style: none; margin: 8px 0; padding: 0; }
   .stops li { display: flex; align-items: center; gap: 6px; padding: 5px 0; border-bottom: 1px solid var(--line); }
   .stops span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -366,11 +371,17 @@ function setStops(ids) { target().tour = [0, ...ids, 0]; changed(); }
 function editor() {
   const box = $("editor"), r = editing && find(editing);
   box.hidden = !r;
+  if (!r || search.route !== editing) search = { route: editing, text: "", note: "", results: [] };
   if (!r) { box.innerHTML = ""; return; }
   const name = names(), ids = r.tour.slice(1, -1), free = stops().filter((s) => !r.tour.includes(s.id));
   box.innerHTML = `<h2><label for="route-name">Rota adı</label></h2><input type="text" id="route-name" maxlength="60" value="${esc(r.name)}">
     <h2>Duraklar (${ids.length})</h2>
-    <p class="note">Haritada bir durağa tıklayın: rotaya eklenir ya da rotadan çıkar. Boş bir yere tıklayın: en yakın yola bağlı yeni bir durak eklenir. Rota depoda başlar ve biter.</p>
+    <form id="place-form"><input type="text" id="place" value="${esc(search.text)}" placeholder="Adres, yer adı ya da koordinat" aria-label="Adres, yer adı, koordinat ya da harita bağlantısı" aria-describedby="place-note" autocomplete="off"><button>Ara</button></form>
+    <p class="note" id="place-note" role="status">${esc(search.note)}</p>
+    <ul class="results">${search.results.map((p, i) => `<li><button type="button" data-act="place" data-i="${i}">${esc(p.name)}<small>${esc(p.detail)}</small>${p.approximate ? '<small class="warn">Kapı numarası bulunamadı, konum yaklaşık</small>' : ""}</button></li>`).join("")}</ul>
+    <button class="small" data-act="pick">Haritadan yer seç</button>
+    <p class="note">Google Haritalar bağlantısı ya da koordinat (41.0091, 29.0496) da yapıştırabilirsiniz. Haritada boş bir yere tıklamak yeni durak ekler; var olan bir durağa tıklamak onu rotaya ekler ya da çıkarır. Rota depoda başlar ve biter.</p>
+    <p class="note">Yazdığınız adres, aranmak üzere OpenStreetMap'in Nominatim servisine gönderilir.</p>
     <select id="add-stop" aria-label="Listeden durak ekle"${free.length ? "" : " disabled"}><option value="">Listeden durak ekle…</option>${free.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("")}</select>
     <div class="row" style="margin-top:8px"><button class="small" data-act="sort"${ids.length > 1 ? "" : " disabled"}>Kısa sıraya diz</button><button class="small" data-act="all"${free.length ? "" : " disabled"}>Tüm durakları ekle</button><button class="small danger" data-act="clear"${ids.length ? "" : " disabled"}>Durakları temizle</button></div>
     <ol class="stops">${ids.map((id, i) => `<li data-i="${i}"><input type="number" min="1" max="${ids.length}" value="${i + 1}" aria-label="${esc(name.get(id))} sırası"><span title="${esc(name.get(id))}">${esc(name.get(id))}</span><button class="small" data-act="up" aria-label="Yukarı taşı"${i ? "" : " disabled"}>↑</button><button class="small" data-act="down" aria-label="Aşağı taşı"${i < ids.length - 1 ? "" : " disabled"}>↓</button><button class="small danger" data-act="remove" aria-label="Rotadan çıkar">✕</button></li>`).join("")}</ol>
@@ -390,16 +401,52 @@ function toggleStop(id) {
   const ids = inner();
   setStops(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
 }
-function addPlace(lat, lon) {
+// --- Adres, koordinat ya da harita bağlantısıyla durak ekleme ---
+let search = { route: null, text: "", note: "", results: [] }, lastSearch = 0;
+const SEARCH_HINT = "Mahalle ya da ilçe ekleyerek veya haritadan seçerek deneyin.";
+function showSearch(update) {
+  Object.assign(search, update); editor();
+  $("place").focus();
+}
+async function findPlace(text) {
+  const place = parsePlace(text), current = editing;
+  if (!place) return showSearch({ text: "", note: "Bir adres, yer adı ya da koordinat yazın.", results: [] });
+  if (place.error) return showSearch({ text, note: place.error, results: [] });
+  if (!place.query) return addFound(place, text);
+  showSearch({ text, note: "Aranıyor…", results: [] });
+  const request = (search.request = {});
+  try {
+    // Nominatim kuralı: saniyede en çok bir istek
+    await new Promise((done) => setTimeout(done, Math.max(0, lastSearch + 1100 - Date.now())));
+    if (search.request !== request) return;
+    lastSearch = Date.now();
+    const res = await fetch(searchUrl(place.query, router.bounds), { signal: AbortSignal.timeout(15000) });
+    if (!res.ok) throw new Error(res.status);
+    const found = (await res.json()).map((item) => toResult(item, place.query));
+    if (editing !== current || search.request !== request) return;
+    const seen = new Set(), results = found.filter((p) => !seen.has(p.name + p.detail) && seen.add(p.name + p.detail));
+    showSearch({ results, note: results.length ? "Eklemek istediğinizi seçin:" : `Kadıköy–Üsküdar çevresinde sonuç bulunamadı. ${SEARCH_HINT}` });
+  } catch {
+    if (editing === current && search.request === request) showSearch({ note: "Adres araması şu anda çalışmıyor. Biraz sonra yeniden deneyin ya da haritadan seçin." });
+  }
+}
+function addFound(place, text = search.text) {
+  if (!addPlace(place.lat, place.lon, place.name)) return showSearch({ text, note: "Bu konum yol ağının dışında; Kadıköy–Üsküdar içinde bir yer seçin.", results: [] });
+  showSearch({ text: "", note: `${stops().at(-1).name} rotanın sonuna eklendi.`, results: [] });
+  if (ready) map.easeTo({ center: [place.lon, place.lat], zoom: Math.max(map.getZoom(), 15) });
+}
+
+function addPlace(lat, lon, label) {
   const place = { lat: +lat.toFixed(6), lon: +lon.toFixed(6) }, m = matchOf(place);
-  if (m.dist > MAX_SNAP_M) return toast("Burası yol ağının dışında; Kadıköy–Üsküdar içinde bir yer seçin.");
-  const base = m.name || "Yeni durak", taken = new Set(stops().map((s) => s.name));
+  if (m.dist > MAX_SNAP_M) { toast("Burası yol ağının dışında; Kadıköy–Üsküdar içinde bir yer seçin."); return false; }
+  const base = label || m.name || "Yeni durak", taken = new Set(stops().map((s) => s.name));
   let name = base;
   for (let i = 2; taken.has(name); i++) name = `${base} (${i})`;
   const added = { id: newId("s"), name, ...place, road: m.road };
   mine().stops.push(added);
   setStops([...inner(), added.id]);
   if (m.dist > 100) toast(`Durak eklendi, ancak en yakın uygun yol ${num(m.dist, 0)} m uzakta.`);
+  return true;
 }
 
 function toast(text, undo = null) {
@@ -466,8 +513,10 @@ $("undo").onclick = () => {
   changed();
 };
 $("editor").onclick = (e) => {
-  const act = e.target.dataset.act, i = +e.target.closest("li")?.dataset.i;
+  const button = e.target.closest("[data-act]"), act = button?.dataset.act, i = +e.target.closest("li")?.dataset.i;
+  if (act === "place") addFound(search.results[+button.dataset.i]);
   if (act === "finish") startEdit(null);
+  if (act === "pick") { Object.assign(search, { note: "", results: [] }); editor(); $("map").scrollIntoView({ behavior: "smooth", block: "center" }); toast("Haritada durağın olacağı yere tıklayın."); }
   if (act === "up") moveStop(i, i - 1, act);
   if (act === "down") moveStop(i, i + 1, act);
   if (act === "remove") setStops(inner().filter((_, k) => k !== i));
@@ -483,6 +532,8 @@ $("editor").onclick = (e) => {
     toast(`Rota ${km(old - cost)} kısaldı.`, before);
   }
 };
+$("editor").onsubmit = (e) => { e.preventDefault(); findPlace($("place").value); };
+$("editor").oninput = (e) => { if (e.target.id === "place") search.text = e.target.value; };
 $("editor").onchange = (e) => {
   if (e.target.id === "route-name") { target().name = e.target.value.trim() || "Rotam"; save(); rebuild(); draw(); }
   else if (e.target.id === "add-stop") { const s = stops().find((x) => String(x.id) === e.target.value); if (s) toggleStop(s.id); }

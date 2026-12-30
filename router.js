@@ -190,7 +190,13 @@
       return winner[1];
     }
 
-    return { match, distance, leg, optimize };
+    // Ağın kapsadığı alan: [güney, batı, kuzey, doğu]
+    const bounds = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < n; i++) nodeAt(i).forEach((v, k) => {
+      bounds[k] = Math.min(bounds[k], v); bounds[k + 2] = Math.max(bounds[k + 2], v);
+    });
+
+    return { match, distance, leg, optimize, bounds };
   }
 
   if (typeof module !== "undefined") module.exports = { createRouter };

@@ -23,6 +23,7 @@ Kadıköy–Üsküdar yol ağında tek araçlı, kapalı tur rotası. En yakın 
 Etkileşimli sayfada ziyaretçi rotalara müdahale edebilir:
 
 - **Ekleme:** "+ Yeni rota" ile boş bir rota açılır. Haritadaki duraklara tıklanarak ya da boş bir yere tıklayıp yeni durak eklenerek kurulur. Var olan bir rota da kopyalanabilir.
+- **Konumla ekleme:** Adres ya da yer adı aranabilir; koordinat veya uzun Google Haritalar bağlantısı yapıştırılabilir. Kısa bağlantılar (`maps.app.goo.gl`) tarayıcıda çözülemez. Aranan metin OpenStreetMap'in Nominatim servisine gönderilir; OSM'de olmayan kapı numaralarında konum yaklaşıktır ve sayfa bunu belirtir (`places.js`).
 - **Düzenleme:** Durak eklenir, çıkarılır, sırası değiştirilir; "Kısa sıraya diz" daha kısa bir sıra arar. Hazır rotalar (OR-Tools, en yakın komşu) kıyas için korunur, düzenlenince kopyaları açılır.
 - **Silme:** Her rota silinebilir. Silme hemen geri alınabilir; hazır rotalar sonradan da geri getirilebilir.
 
