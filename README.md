@@ -18,6 +18,16 @@ Kadıköy–Üsküdar yol ağında tek araçlı, kapalı tur rotası. En yakın 
 
 > Bu sayfadaki ekran görüntüleri, GIF, QGIS ve ArcGIS haritaları eski eşleştirme yöntemiyle (en yakın düğüm) üretildi ve henüz yenilenmedi. Etkileşimli sayfanın verisi ve aşağıdaki sayılar yeni yönteme (en yakın yol kenarı) aittir.
 
+## Rotaları düzenleme
+
+Etkileşimli sayfada ziyaretçi rotalara müdahale edebilir:
+
+- **Ekleme:** "+ Yeni rota" ile boş bir rota açılır. Haritadaki duraklara tıklanarak ya da boş bir yere tıklayıp yeni durak eklenerek kurulur. Var olan bir rota da kopyalanabilir.
+- **Düzenleme:** Durak eklenir, çıkarılır, sırası değiştirilir; "Kısa sıraya diz" daha kısa bir sıra arar. Hazır rotalar (OR-Tools, en yakın komşu) kıyas için korunur, düzenlenince kopyaları açılır.
+- **Silme:** Her rota silinebilir. Silme hemen geri alınabilir; hazır rotalar sonradan da geri getirilebilir.
+
+Mesafeler tarayıcıda, aynı yol ağı ve aynı eşleştirme kurallarıyla hesaplanır (`router.js`, `outputs/web_network.json`). Testler sonucu Python matrisiyle karşılaştırır. "Kısa sıraya diz" OR-Tools değildir (en yakın komşu, durak taşıma ve 2-opt) ve optimumu garanti etmez. Değişiklikler yalnızca o tarayıcıda saklanır; başkaları görmez ve repodaki sonuçlar değişmez.
+
 ## QGIS haritası
 
 ![QGIS ile hazırlanan RouteLab rota haritası](images/routelab_qgis_harita.png)
@@ -264,6 +274,7 @@ python src/pharmacies.py
 python src/pharmacy_route.py
 python app.py
 python src/web_data.py
+python src/web_network.py
 python src/compare_matching.py
 python -m pytest -q
 ```
